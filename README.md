@@ -1,7 +1,5 @@
 # Smart Health & Supply Chain Resilience
 
-> AI-driven early warning and redistribution platform for Primary Health Centre (PHC) medicine stock-outs, built for **Build with AI: Code for Communities — Second Edition** (Hack2Skill), Track 3.
-
 Predicts medicine shortages before they happen and recommends cross-district transfers to prevent them — using real Indian PHC data, Google Gemini for explainable and multilingual recommendations, and a simulated federated-learning architecture designed to scale across states without centralizing sensitive facility data.
 
 ---
