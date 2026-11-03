@@ -216,6 +216,3 @@ POST /api/transfers              # approve a recommended transfer
 
 ---
 
-## Acknowledgements
-
-Built for **Build with AI: Code for Communities — Second Edition**, Track 3: Smart Health & Supply Chain Resilience (Hack2Skill).
