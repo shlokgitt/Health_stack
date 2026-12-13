@@ -14,7 +14,7 @@ export const AuthProvider = ({ children }) => {
       api
         .get("/auth/me")
         .then((res) => {
-          setUser(res.user);
+          setUser(res.data.user);
         })
         .catch(() => {
           setToken(null);
@@ -32,7 +32,7 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (username, password) => {
     const res = await api.post("/auth/login", { username, password });
-    const { token: newToken, user: newUser } = res;
+    const { token: newToken, user: newUser } = res.data;
     setToken(newToken);
     setUser(newUser);
     localStorage.setItem("token", newToken);

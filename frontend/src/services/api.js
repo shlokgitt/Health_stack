@@ -56,6 +56,24 @@ export const approveTransfer = (transfer) =>
     })
     .then((response) => response.data);
 
+
+    export const getExpiryRisks = ({
+  phc_id = "",
+  risk = "",
+  at_risk_only = false,
+  limit = 200,
+} = {}) =>
+  api
+    .get("/expiry-risks", {
+      params: {
+        limit,
+        ...(phc_id ? { phc_id } : {}),
+        ...(risk ? { risk } : {}),
+        ...(at_risk_only ? { at_risk_only: "true" } : {}),
+      },
+    })
+    .then((response) => response.data);
+
 export const predictStockout = (payload) =>
   api
     .post("/predictions/stockout", payload)

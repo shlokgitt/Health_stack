@@ -71,6 +71,7 @@ function fallbackExplanation(rec) {
 
 async function generateAIExplanation(rec) {
   const fallback = fallbackExplanation(rec);
+  const fallbackHindi = `${rec.destination_phc_name} में ${rec.medicine_name} के लिए ${rec.shortage_risk_pct}% कमी का जोखिम है। ${rec.source_phc_name} के पास अतिरिक्त स्टॉक है और यह लगभग ${rec.distance_km} किमी दूर है। कमी के जोखिम को कम करने के लिए ${rec.quantity} इकाइयों के हस्तांतरण की सिफारिश की जाती है। (AI दर सीमा - फ़ॉलबैक उपयोग किया गया)`;
 
   try {
     const response = await axios.post(
@@ -82,20 +83,27 @@ async function generateAIExplanation(rec) {
         quantity: rec.quantity,
         distance_km: rec.distance_km,
         shortage_risk_pct: rec.shortage_risk_pct,
+        translate_to: "Hindi",
       },
       {
-        timeout: 5000,
+        timeout: 10000,
       }
     );
 
-    return response.data?.explanation_en || fallback;
+    return {
+      en: response.data?.explanation_en || fallback,
+      hi: response.data?.explanation_hindi || fallbackHindi,
+    };
   } catch (error) {
     console.warn(
       "AI explanation unavailable, using fallback:",
       error.message
     );
 
-    return fallback;
+    return {
+      en: fallback,
+      hi: fallbackHindi,
+    };
   }
 }
 
@@ -136,7 +144,7 @@ export async function listRecommendations(req, res) {
           c.medicine_id,
           AVG(c.quantity_used)::numeric AS avg_daily_consumption
         FROM consumption c
-        WHERE c.date >= CURRENT_DATE - INTERVAL '30 days'
+        WHERE c.date > (SELECT MAX(date) FROM consumption) - INTERVAL '30 days'
         GROUP BY c.phc_id, c.medicine_id
       )
 

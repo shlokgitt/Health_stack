@@ -8,6 +8,7 @@ import MapView from "./pages/MapView.jsx";
 import InventoryView from "./pages/InventoryView.jsx";
 import RecommendationsView from "./pages/RecommendationsView.jsx";
 import Login from "./pages/Login.jsx";
+import ExpiryView from "./pages/ExpiryView.jsx";
 
 export default function App() {
   return (
@@ -20,6 +21,7 @@ export default function App() {
               <Route path="/" element={<Dashboard />} />
               <Route path="/map" element={<MapView />} />
               <Route path="/inventory" element={<InventoryView />} />
+              <Route path="/expiry" element={<ExpiryView />} />
               <Route
                 path="/recommendations"
                 element={<RecommendationsView />}

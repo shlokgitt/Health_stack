@@ -241,18 +241,37 @@ function RecommendationCard({
         </div>
 
         <div className="mt-5 rounded-xl border border-violet-100 bg-violet-50 p-4">
-          <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-600 text-sm text-white">
-              AI
-            </span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-600 text-sm text-white">
+                AI
+              </span>
+              <p className="text-sm font-semibold text-violet-900">
+                AI Recommendation Explanation
+              </p>
+            </div>
 
-            <p className="text-sm font-semibold text-violet-900">
-              AI Recommendation Explanation
-            </p>
+            {recommendation.explanation?.hi && (
+              <select
+                className="rounded border-violet-200 bg-white px-2 py-1 text-xs text-violet-700 outline-none focus:ring-1 focus:ring-violet-500"
+                onChange={(e) => {
+                  const el = document.getElementById(`explanation-text-${recommendation.source_phc}-${recommendation.destination_phc}`);
+                  if (el) {
+                    el.innerText = recommendation.explanation[e.target.value] || recommendation.explanation.en;
+                  }
+                }}
+              >
+                <option value="en">English</option>
+                <option value="hi">हिंदी</option>
+              </select>
+            )}
           </div>
 
-          <p className="mt-3 text-sm leading-6 text-violet-950/80">
-            {recommendation.explanation}
+          <p
+            id={`explanation-text-${recommendation.source_phc}-${recommendation.destination_phc}`}
+            className="mt-3 text-sm leading-6 text-violet-950/80"
+          >
+            {recommendation.explanation?.en || recommendation.explanation}
           </p>
         </div>
 

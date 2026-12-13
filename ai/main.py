@@ -73,8 +73,9 @@ def explain(req: RecommendationExplainRequest):
     return result
 
 
-# Demand forecast endpoint - wire up once ai/forecasting/forecast.py's
-# trained model is saved/loaded (see that file's train() function).
+from forecasting.forecast import predict_demand
+
+# Demand forecast endpoint
 @app.get("/forecasts/{phc_id}")
 def get_forecast(phc_id: str):
-    return {"error": "not yet implemented - train and load a model from ai/forecasting/forecast.py"}
+    return predict_demand(phc_id)

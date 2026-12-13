@@ -7,6 +7,7 @@ venv/
 
 # Environment variables (never commit real secrets)
 .env
+backend/PHC_CREDENTIALS.md
 backend/.env
 frontend/.env
 ai/.env

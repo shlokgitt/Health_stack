@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import dotenv from "dotenv";
+import fs from "fs/promises";
 import { pool } from "../models/db.js";
 
 dotenv.config();
@@ -23,11 +24,7 @@ async function main() {
       return;
     }
 
-    console.log("");
-    console.log("==============================================");
-    console.log("PHC ACCOUNT CREDENTIALS");
-    console.log("==============================================");
-    console.log("");
+    const credentials = [];
 
     for (const phc of result.rows) {
       const username = phc.phc_id.toLowerCase();
@@ -60,24 +57,31 @@ async function main() {
         ]
       );
 
-      console.log(
-        `${phc.phc_id} | ${phc.name}`
-      );
-
-      console.log(
-        `Username: ${username}`
-      );
-
-      console.log(
-        `Password: ${password}`
-      );
-
-      console.log("");
+      credentials.push({
+        phcId: phc.phc_id,
+        name: phc.name,
+        username,
+        password,
+      });
     }
 
-    console.log(
-      "Account provisioning completed."
-    );
+    const markdown = [
+      "# PHC Login Credentials",
+      "",
+      "> Generated locally by `backend/scripts/provisionPhcUser.js`. Treat this file as sensitive and do not commit or share it.",
+      "",
+      "| PHC ID | PHC name | Username | Password |",
+      "| --- | --- | --- | --- |",
+      ...credentials.map(
+        ({ phcId, name, username, password }) =>
+          `| ${phcId} | ${name.replace(/\|/g, "\\|")} | \`${username}\` | \`${password}\` |`
+      ),
+      "",
+    ].join("\n");
+
+    await fs.writeFile("PHC_CREDENTIALS.md", markdown, "utf8");
+    console.log(`Provisioned ${credentials.length} PHC accounts.`);
+    console.log("Credentials written to backend/PHC_CREDENTIALS.md");
   } catch (error) {
     console.error(
       "Provisioning failed:",

@@ -22,6 +22,11 @@ const navigation = [
     path: "/recommendations",
     icon: "↗",
   },
+  {
+  name: "Expiry",
+  path: "/expiry",
+  icon: "◷",
+},
 ];
 
 export default function Layout() {
