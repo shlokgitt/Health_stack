@@ -31,13 +31,13 @@ const demoMetrics = [
 export default function DemoDashboard() {
   return (
     <div className="space-y-8 px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
-      <section className="relative overflow-hidden rounded-2xl bg-white px-6 py-10 shadow-apple sm:px-12 sm:py-14 lg:rounded-[36px] lg:px-16 lg:py-16">
+      <section className="relative overflow-hidden rounded-2xl bg-white px-6 py-9 shadow-apple sm:px-12 sm:py-12 lg:rounded-[36px] lg:px-16 lg:py-14">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full bg-indigo-50 blur-3xl"
         />
         <div className="relative max-w-4xl">
-          <span className="inline-flex rounded-full bg-indigo-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-indigo-700">
+          <span className="inline-flex rounded-full bg-[#F5C2D8] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-[#1D1D1F]">
             Medicine Supply Intelligence
           </span>
           <h1 className="mt-6 max-w-4xl text-4xl font-semibold leading-tight tracking-tight text-slate-900 sm:text-6xl lg:text-[80px] lg:leading-[1.05]">
