@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import SiteFooter from "../components/SiteFooter.jsx";
 
 export default function Login() {
   const [username, setUsername] = useState("");
@@ -39,13 +40,11 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 sm:px-6 lg:px-8">
+    <div className="relative flex min-h-screen items-center justify-center bg-gray-50 px-4 pb-24 pt-12 sm:px-6 lg:px-8">
       <div className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-7 shadow-apple sm:p-10">
         <div className="text-center">
           <Link to="/" className="mx-auto flex w-fit items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-indigo-600 text-sm font-semibold text-white">
-              H
-            </span>
+            <img src="/favicon.svg" alt="" className="h-11 w-11" />
             <span className="text-lg font-semibold tracking-tight text-slate-900">
               Health Help
             </span>
@@ -135,6 +134,9 @@ export default function Login() {
             </button>
           </div>
         </form>
+      </div>
+      <div className="absolute inset-x-0 bottom-0">
+        <SiteFooter />
       </div>
     </div>
   );

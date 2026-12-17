@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getSystemStatus } from "../services/api.js";
+import SiteFooter from "./SiteFooter.jsx";
 
 const navigation = [
   {
@@ -43,10 +44,7 @@ export default function Layout() {
   const pillRef = useRef(null);
   const navItemsRef = useRef([]);
   const hasPositionedPill = useRef(false);
-  const activeIndex = Math.max(
-    navigation.findIndex((item) => item.path === pathname),
-    0
-  );
+  const activeIndex = navigation.findIndex((item) => item.path === pathname);
 
   const movePillTo = (index, animate) => {
     const item = navItemsRef.current[index];
@@ -111,7 +109,7 @@ export default function Layout() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-slate-50/90 backdrop-blur-xl">
         <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
           <Link to="/" className="flex min-w-0 items-center gap-3">
@@ -213,9 +211,10 @@ export default function Layout() {
         </div>
       </header>
 
-      <main className="mx-auto min-w-0 max-w-7xl">
+      <main className="mx-auto min-w-0 w-full max-w-7xl flex-1">
         <Outlet />
       </main>
+      <SiteFooter />
     </div>
   );
 }

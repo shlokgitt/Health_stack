@@ -8,27 +8,7 @@ import {
 
 import "leaflet/dist/leaflet.css";
 
-import { getAlerts, getPhcs } from "../services/api.js";
-
-function getRisk(phcId, alerts) {
-  const phcAlerts = alerts.filter(
-    (alert) => alert.phc_id === phcId
-  );
-
-  if (
-    phcAlerts.some(
-      (alert) => alert.risk_level === "CRITICAL"
-    )
-  ) {
-    return "CRITICAL";
-  }
-
-  if (phcAlerts.length > 0) {
-    return "WARNING";
-  }
-
-  return "NORMAL";
-}
+import { getPublicMap } from "../services/api.js";
 
 function riskStyle(risk) {
   if (risk === "CRITICAL") {
@@ -53,19 +33,12 @@ function riskStyle(risk) {
 
 export default function MapView() {
   const [phcs, setPhcs] = useState([]);
-  const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    Promise.all([
-      getPhcs(true),
-      getAlerts(),
-    ])
-      .then(([phcData, alertData]) => {
-        setPhcs(phcData);
-        setAlerts(alertData);
-      })
+    getPublicMap()
+      .then(setPhcs)
       .catch((err) => {
         setError(
           err.response?.data?.error ||
@@ -130,11 +103,11 @@ export default function MapView() {
   }
 
   const criticalCount = validPhcs.filter(
-    (phc) => getRisk(phc.phc_id, alerts) === "CRITICAL"
+    (phc) => phc.risk_level === "CRITICAL"
   ).length;
 
   const warningCount = validPhcs.filter(
-    (phc) => getRisk(phc.phc_id, alerts) === "WARNING"
+    (phc) => phc.risk_level === "WARNING"
   ).length;
 
   return (
@@ -197,10 +170,7 @@ export default function MapView() {
             />
 
             {validPhcs.map((phc) => {
-              const risk = getRisk(
-                phc.phc_id,
-                alerts
-              );
+              const risk = phc.risk_level;
 
               const style = riskStyle(risk);
 

@@ -194,7 +194,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 npm run dev             # runs on http://localhost:5173
 ```
 
-Operational stock, demand, batch, and lead-time values are simulated. Authenticated PHC or district/state administrator accounts are required to access the application and transfer actions.
+Operational stock, demand, batch, and lead-time values are simulated. The PHC resilience map is public and exposes facility locations with coarse risk labels; other operational pages and transfer actions require authenticated PHC or district/state administrator accounts.
 
 ### Environment Variables
 

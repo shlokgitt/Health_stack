@@ -12,6 +12,7 @@ import {
   getInventoryOverview,
 } from "../controllers/inventoryController.js";
 import { listAlerts } from "../controllers/alertController.js";
+import { getPublicMap } from "../controllers/publicMapController.js";
 import { listProcurement } from "../controllers/procurementController.js";
 import {
   approveTransfer,
@@ -51,6 +52,8 @@ router.get("/auth/me", authenticate, getMe);
 router.post("/auth/logout", authenticate, logout);
 
 router.get("/dashboard/summary", authenticate, getDashboardSummary);
+
+router.get("/public/map", getPublicMap);
 
 
 /* =========================

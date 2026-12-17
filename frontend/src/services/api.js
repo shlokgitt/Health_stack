@@ -20,6 +20,9 @@ export const getPhcs = (active = false) =>
     })
     .then((response) => response.data);
 
+export const getPublicMap = () =>
+  api.get("/public/map").then((response) => response.data);
+
 export const getDashboardSummary = () =>
   api.get("/dashboard/summary").then((response) => response.data);
 
