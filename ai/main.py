@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from stockout.risk import calculate_stockout_risk
-from gemini.gemini_service import explain_recommendation, translate_alert
+from groq.groq_service import explain_recommendation, translate_alert
 
 app = FastAPI(title="Health Resilience AI Service")
 

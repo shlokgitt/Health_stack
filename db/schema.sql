@@ -90,7 +90,7 @@ CREATE TABLE transfer (
     distance_km NUMERIC,
     status VARCHAR(20) NOT NULL DEFAULT 'proposed',
     proposal_reason TEXT,
-    explanation TEXT, -- Gemini-generated reasoning
+    explanation TEXT, -- GroqCloud-generated reasoning
     inventory_applied_at TIMESTAMPTZ,
     created_at TIMESTAMP DEFAULT NOW()
 );

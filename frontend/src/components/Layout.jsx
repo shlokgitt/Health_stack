@@ -115,9 +115,7 @@ export default function Layout() {
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-slate-50/90 backdrop-blur-xl">
         <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
           <Link to="/" className="flex min-w-0 items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-sm font-semibold text-white shadow-apple">
-              H
-            </span>
+            <img src="/favicon.svg" alt="" className="h-10 w-10 shrink-0" />
             <span className="min-w-0">
               <span className="block truncate text-base font-semibold tracking-tight text-slate-900">
                 Health Help

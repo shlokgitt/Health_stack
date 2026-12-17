@@ -18,7 +18,7 @@ This platform shifts PHC resource management from **reactive** (wait for a short
 4. **Redistribute** — match shortages with nearby batches that the receiving PHC can consume before expiry
 5. **Plan procurement** — calculate order quantities after stock, inbound transfers, and proposed redistributions
 6. **Approve transfers** — authorised PHC staff and district/state administrators can approve or reject proposals
-7. **Explain** — Gemini can explain deterministic recommendations in English and Hindi when configured
+7. **Explain** — GroqCloud can explain deterministic recommendations in English and Hindi when configured
 
 ---
 
@@ -32,8 +32,8 @@ This platform shifts PHC resource management from **reactive** (wait for a short
 - 🔁 **Redistribution recommendations** — expiry-aware, lead-time-based proposals with batch and distance details
 - 🛒 **Procurement planning** — order quantities account for lead time, review period, safety stock, and transfer coverage
 - ✅ **Transfer workflow** — proposals are approved or rejected by authenticated staff; approval updates the as-of inventory snapshot and batches
-- 🤖 **Recommendation explanations** — optional Gemini-generated English/Hindi explanations; deterministic fallback text works without the API
-- 🌐 **Hindi localization** — recommendation explanations can be translated to Hindi when Gemini is configured
+- 🤖 **Recommendation explanations** — optional GroqCloud-generated English/Hindi explanations; deterministic fallback text works without the API
+- 🌐 **Hindi localization** — recommendation explanations can be translated to Hindi when GroqCloud is configured
 - 🕸️ **Federated-learning simulation** — demonstrates partitioning and weight averaging; it is not deployed federated learning across live PHCs
 
 ---
@@ -46,7 +46,7 @@ This platform shifts PHC resource management from **reactive** (wait for a short
 | Backend | Node.js / Express |
 | Database | PostgreSQL |
 | AI / ML | Python, Pandas, NumPy, Scikit-learn, XGBoost |
-| GenAI | Google Gemini API |
+| GenAI | GroqCloud API |
 | Federated Learning | Simulated (data partitioning + weight averaging) |
 | Possible deployment targets | Vercel (frontend) + Railway/Render (backend + DB) |
 
@@ -64,10 +64,10 @@ Node.js / Express API
             ├── Demand Forecast
             ├── Stock-Out Prediction
             ├── Federated Learning (simulated)
-            └── Gemini (explanations + Hindi localization)
+            └── GroqCloud (explanations + Hindi localization)
 ```
 
-Redistribution and procurement quantities are calculated deterministically in the Node.js backend. The Python AI service provides forecasts and stock-out predictions; Gemini only explains the supplied facts and does not decide quantities. Federated learning is a code simulation, not a live privacy-preserving deployment.
+Redistribution and procurement quantities are calculated deterministically in the Node.js backend. The Python AI service provides forecasts and stock-out predictions; GroqCloud only explains the supplied facts and does not decide quantities. Federated learning is a code simulation, not a live privacy-preserving deployment.
 
 ---
 
@@ -119,7 +119,7 @@ Health_stack/
 │   ├── forecasting/
 │   ├── stockout/
 │   ├── federated/       # simulated FL logic
-│   └── gemini/           # explanation + translation calls
+│   └── groq/             # explanation + translation calls
 ├── data/
 │   ├── phcs.csv
 │   ├── medicines.csv
@@ -149,7 +149,7 @@ Health_stack/
 - Node.js (v18+)
 - Python (3.10+)
 - A PostgreSQL database (the demo is configured for Neon)
-- A Google Gemini API key (optional; deterministic fallback explanations are available)
+- A GroqCloud API key (optional; deterministic fallback explanations are available)
 
 ### Installation
 
@@ -184,7 +184,7 @@ npm run dev
 # AI service (separate terminal)
 cd ai
 python -m pip install -r requirements.txt
-if (-not (Test-Path .env)) { Copy-Item .env.example .env } # set GEMINI_API_KEY if using Gemini
+if (-not (Test-Path .env)) { Copy-Item .env.example .env } # set GROQ_API_KEY if using GroqCloud
 python -m uvicorn main:app --reload --port 8000
 
 # Frontend (separate terminal)
@@ -200,7 +200,8 @@ Operational stock, demand, batch, and lead-time values are simulated. Authentica
 
 ```
 DATABASE_URL=your_postgresql_connection_string
-GEMINI_API_KEY=your_gemini_api_key
+GROQ_API_KEY=your_groq_api_key
+GROQ_MODEL=openai/gpt-oss-120b
 AI_SERVICE_URL=http://localhost:8000
 ```
 

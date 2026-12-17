@@ -41,7 +41,7 @@ export default function DemoDashboard() {
             Medicine Supply Intelligence
           </span>
           <h1 className="mt-6 max-w-4xl text-4xl font-semibold leading-tight tracking-tight text-slate-900 sm:text-6xl lg:text-[80px] lg:leading-[1.05]">
-            Keep essential medicine moving.
+            Keep Essential Medicines moving.
           </h1>
           <p className="mt-5 max-w-2xl text-base leading-7 text-slate-600 sm:text-lg">
             Spot shortages early, understand local risk, and help health teams

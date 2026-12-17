@@ -1,9 +1,4 @@
-"""
-Google Gemini integration - satisfies the hackathon's mandatory GenAI
-requirement (see plan doc Section 6a).
-
-Uses the current `google-genai` SDK (the older `google-generativeai`
-package is deprecated and no longer receiving updates).
+"""GroqCloud integration for recommendation explanations and translation.
 
 Two functions:
   1. explain_recommendation() - turns a structured transfer recommendation
@@ -11,19 +6,36 @@ Two functions:
   2. translate_alert() - localizes alert/summary text into Hindi (or
      another language) for the multilingual requirement.
 
-Requires GEMINI_API_KEY in the environment.
+Requires GROQ_API_KEY in the environment.
 """
 
 import os
-from google import genai
+from openai import OpenAI
 from dotenv import load_dotenv
 
 load_dotenv()
 
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
-MODEL_NAME = "gemini-3.8-flash"
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
+MODEL_NAME = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 
-_client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
+_client = (
+    OpenAI(api_key=GROQ_API_KEY, base_url="https://api.groq.com/openai/v1")
+    if GROQ_API_KEY
+    else None
+)
+
+
+def _generate_text(prompt: str) -> str:
+    if _client is None:
+        raise RuntimeError("GROQ_API_KEY is not configured")
+    response = _client.chat.completions.create(
+        model=MODEL_NAME,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    text = response.choices[0].message.content
+    if not text:
+        raise RuntimeError("GroqCloud returned an empty response")
+    return text.strip()
 
 
 def explain_recommendation(source_phc: str, destination_phc: str, medicine: str,
@@ -86,8 +98,7 @@ than changing the recommendation.
 Facts:
 {chr(10).join(facts)}"""
 
-    response = _client.models.generate_content(model=MODEL_NAME, contents=prompt)
-    return response.text.strip()
+    return _generate_text(prompt)
 
 
 def translate_alert(english_text: str, target_language: str = "Hindi") -> str:
@@ -105,12 +116,11 @@ translation. Return only the translated text, nothing else.
 
 Message: {english_text}"""
 
-    response = _client.models.generate_content(model=MODEL_NAME, contents=prompt)
-    return response.text.strip()
+    return _generate_text(prompt)
 
 
 if __name__ == "__main__":
-    # Quick manual test (requires GEMINI_API_KEY set)
+    # Quick manual test (requires GROQ_API_KEY set)
     explanation = explain_recommendation(
         source_phc="PHC-107", destination_phc="PHC-204", medicine="Insulin",
         quantity=250, distance_km=42, shortage_risk_pct=91,
