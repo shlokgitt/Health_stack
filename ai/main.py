@@ -8,7 +8,7 @@ Exposes the endpoints the Node backend proxies to (see plan doc Section 15).
 import sys
 import os
 sys.path.append(os.path.dirname(__file__))
-
+from forecasting.forecast import predict_demand, forecast_all
 from fastapi import FastAPI
 from pydantic import BaseModel
 
@@ -54,6 +54,12 @@ class RecommendationExplainRequest(BaseModel):
     quantity: int
     distance_km: float
     shortage_risk_pct: float
+    days_remaining: float | None = None
+    supplier_lead_time_days: int | None = None
+    batch_no: str | None = None
+    expiry_date: str | None = None
+    projected_waste_avoided: int = 0
+    procurement_context: str | None = None
     translate_to: str | None = None  # e.g. "Hindi" - optional
 
 
@@ -66,6 +72,12 @@ def explain(req: RecommendationExplainRequest):
         quantity=req.quantity,
         distance_km=req.distance_km,
         shortage_risk_pct=req.shortage_risk_pct,
+        days_remaining=req.days_remaining,
+        supplier_lead_time_days=req.supplier_lead_time_days,
+        batch_no=req.batch_no,
+        expiry_date=req.expiry_date,
+        projected_waste_avoided=req.projected_waste_avoided,
+        procurement_context=req.procurement_context,
     )
     result = {"explanation_en": explanation}
     if req.translate_to:
@@ -73,9 +85,11 @@ def explain(req: RecommendationExplainRequest):
     return result
 
 
-from forecasting.forecast import predict_demand
+@app.get("/forecasts")
+def get_all_forecasts():
+    return forecast_all()
 
-# Demand forecast endpoint
+
 @app.get("/forecasts/{phc_id}")
-def get_forecast(phc_id: str):
+def get_phc_forecasts(phc_id: str):
     return predict_demand(phc_id)

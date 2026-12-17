@@ -1,5 +1,13 @@
 import { pool } from "../models/db.js";
 import axios from "axios";
+import { loadInventoryWithRisk } from "../services/riskRows.js";
+import { projectBatchWaste } from "../services/expiry.js";
+import {
+  planExpiryAwareBatch,
+  scoreTransferMatch,
+  transferReason,
+} from "../services/expiryRedistribution.js";
+import { REVIEW_PERIOD_DAYS } from "../services/procurement.js";
 
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || "http://localhost:8000";
 
@@ -20,52 +28,24 @@ function haversineDistance(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function calculateRisk(currentStock, minimumStock, avgDailyConsumption) {
-  if (!avgDailyConsumption || avgDailyConsumption <= 0) {
-    if (currentStock <= minimumStock) {
-      return {
-        risk_level: "CRITICAL",
-        shortage_risk_pct: 90,
-        days_remaining: null,
-      };
-    }
-
-    return {
-      risk_level: "LOW",
-      shortage_risk_pct: 5,
-      days_remaining: null,
-    };
-  }
-
-  const daysRemaining = currentStock / avgDailyConsumption;
-
-  let riskLevel = "LOW";
-  let riskPercentage = 5;
-
-  if (daysRemaining < 5) {
-    riskLevel = "CRITICAL";
-    riskPercentage = 90;
-  } else if (daysRemaining < 10) {
-    riskLevel = "HIGH";
-    riskPercentage = 65;
-  } else if (daysRemaining < 15) {
-    riskLevel = "WARNING";
-    riskPercentage = 35;
-  }
-
-  return {
-    risk_level: riskLevel,
-    shortage_risk_pct: riskPercentage,
-    days_remaining: Number(daysRemaining.toFixed(1)),
-  };
-}
-
 function fallbackExplanation(rec) {
+  const coverage =
+    rec.days_remaining == null || rec.lead_time_days == null
+      ? ""
+      : ` Current stock covers about ${rec.days_remaining} days against a ${rec.lead_time_days}-day supplier lead time.`;
+  const expiry =
+    rec.batch_no && rec.expiry_date
+      ? ` The selected batch ${rec.batch_no} expires on ${rec.expiry_date}; ${rec.projected_waste_avoided} projected-waste units are avoided.`
+      : "";
+
   return (
     `${rec.destination_phc_name} has a ${rec.shortage_risk_pct}% shortage risk ` +
     `for ${rec.medicine_name}. ${rec.source_phc_name} has surplus stock and ` +
     `is approximately ${rec.distance_km} km away. A transfer of ` +
-    `${rec.quantity} units is recommended to reduce the shortage risk.`
+    `${rec.quantity} units is recommended to reduce the shortage risk.` +
+    coverage +
+    expiry +
+    (rec.procurement_context ? ` ${rec.procurement_context}` : "")
   );
 }
 
@@ -83,6 +63,12 @@ async function generateAIExplanation(rec) {
         quantity: rec.quantity,
         distance_km: rec.distance_km,
         shortage_risk_pct: rec.shortage_risk_pct,
+        days_remaining: rec.days_remaining,
+        supplier_lead_time_days: rec.lead_time_days,
+        batch_no: rec.batch_no,
+        expiry_date: rec.expiry_date,
+        projected_waste_avoided: rec.projected_waste_avoided,
+        procurement_context: rec.procurement_context,
         translate_to: "Hindi",
       },
       {
@@ -114,96 +100,91 @@ export async function listRecommendations(req, res) {
       30
     );
 
-    const medicineFilter = req.query.medicine_id
-      ? "AND i.medicine_id = $1"
-      : "";
-
-    const queryParams = req.query.medicine_id
-      ? [req.query.medicine_id]
-      : [];
-
-    const result = await pool.query(
+    const medicineId = req.query.medicine_id || null;
+    const queryParams = medicineId ? [medicineId] : [];
+    const inventory = await loadInventoryWithRisk({ medicineId });
+    const batchResult = await pool.query(
       `
-      WITH latest_inventory AS (
-        SELECT DISTINCT ON (i.phc_id, i.medicine_id)
-          i.phc_id,
-          i.medicine_id,
-          i.current_stock,
-          i.minimum_stock,
-          i.maximum_stock,
-          i.date
-        FROM inventory i
-        WHERE 1=1
-        ${medicineFilter}
-        ORDER BY i.phc_id, i.medicine_id, i.date DESC
-      ),
-
-      consumption_30 AS (
-        SELECT
-          c.phc_id,
-          c.medicine_id,
-          AVG(c.quantity_used)::numeric AS avg_daily_consumption
-        FROM consumption c
-        WHERE c.date > (SELECT MAX(date) FROM consumption) - INTERVAL '30 days'
-        GROUP BY c.phc_id, c.medicine_id
-      )
-
-      SELECT
-        li.phc_id,
-        li.medicine_id,
-        li.current_stock,
-        li.minimum_stock,
-        li.maximum_stock,
-        li.date,
-        p.name AS phc_name,
-        p.district,
-        p.state,
-        p.latitude,
-        p.longitude,
-        m.name AS medicine_name,
-        m.unit,
-        COALESCE(c30.avg_daily_consumption, 0) AS avg_daily_consumption
-      FROM latest_inventory li
-      JOIN phc p ON p.phc_id = li.phc_id
-      JOIN medicine m ON m.medicine_id = li.medicine_id
-      LEFT JOIN consumption_30 c30
-        ON c30.phc_id = li.phc_id
-        AND c30.medicine_id = li.medicine_id
-      WHERE p.is_active = TRUE
-      ORDER BY p.state, p.district, p.name
+      WITH asof AS (SELECT MAX(date) AS d FROM consumption)
+      SELECT b.phc_id, b.medicine_id, b.batch_no, b.quantity,
+             b.expiry_date::text AS expiry_date,
+             asof.d::text AS as_of
+      FROM inventory_batch b
+      JOIN phc p ON p.phc_id = b.phc_id AND p.is_active = TRUE
+      CROSS JOIN asof
+      WHERE b.quantity > 0
+      ${req.query.medicine_id ? "AND b.medicine_id = $1" : ""}
+      ORDER BY b.phc_id, b.medicine_id, b.expiry_date
       `,
       queryParams
     );
 
-    const inventory = result.rows;
+    const batchesByPhcMedicine = new Map();
+    const asOfDate = batchResult.rows[0]?.as_of;
+    const inventoryByPhcMedicine = new Map(
+      inventory.map((row) => [
+        `${row.phc_id}-${row.medicine_id}`,
+        row,
+      ])
+    );
+    if (asOfDate) {
+      const groups = new Map();
+      for (const batch of batchResult.rows) {
+        const key = `${batch.phc_id}-${batch.medicine_id}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(batch);
+      }
+
+      for (const [key, batches] of groups) {
+        const inventoryRow = inventoryByPhcMedicine.get(key);
+        batchesByPhcMedicine.set(
+          key,
+          projectBatchWaste(
+            batches,
+            Number(inventoryRow?.avg_daily_consumption || 0),
+            asOfDate
+          )
+        );
+      }
+    }
 
     const destinations = inventory.filter((item) => {
-      const risk = calculateRisk(
-        Number(item.current_stock),
-        Number(item.minimum_stock),
-        Number(item.avg_daily_consumption)
-      );
+      return item.risk_level !== "LOW";
+    });
 
+    const sources = inventory.filter((item) => {
+      const donorBatches =
+        batchesByPhcMedicine.get(`${item.phc_id}-${item.medicine_id}`) || [];
+      const donorFloor = Math.ceil(
+        Math.max(
+          2 *
+            Number(item.lead_time_days) *
+            Number(item.avg_daily_consumption),
+          Number(item.minimum_stock)
+        )
+      );
       return (
-        Number(item.current_stock) <= Number(item.minimum_stock) * 2 ||
-        ["CRITICAL", "HIGH", "WARNING"].includes(risk.risk_level)
+        Number(item.current_stock) > donorFloor ||
+        donorBatches.some((batch) => batch.projected_waste > 0)
       );
     });
 
-    const sources = inventory.filter(
-      (item) =>
-        Number(item.current_stock) >
-        Number(item.minimum_stock) * 2
-    );
-
-    const recommendations = [];
+    const candidates = [];
 
     for (const destination of destinations) {
-      const destinationRisk = calculateRisk(
-        Number(destination.current_stock),
-        Number(destination.minimum_stock),
-        Number(destination.avg_daily_consumption)
+      const destinationRisk = destination;
+      const destinationStock = Number(destination.current_stock);
+      const destinationMinimum = Number(destination.minimum_stock);
+      const destinationTarget = Math.ceil(
+        3 *
+          Number(destination.lead_time_days) *
+          Number(destination.avg_daily_consumption)
       );
+      const destinationNeed = Math.max(
+        destinationTarget - destinationStock,
+        0
+      );
+      if (destinationNeed <= 0) continue;
 
       for (const source of sources) {
         if (
@@ -226,72 +207,202 @@ export async function listRecommendations(req, res) {
 
         const sourceStock = Number(source.current_stock);
         const sourceMinimum = Number(source.minimum_stock);
-        const destinationStock = Number(destination.current_stock);
-        const destinationMinimum = Number(destination.minimum_stock);
-
-        const sourceSurplus = Math.floor(
-          sourceStock - sourceMinimum * 1.5
+        const sourceFloor = Math.ceil(
+          Math.max(
+            2 *
+              Number(source.lead_time_days) *
+              Number(source.avg_daily_consumption),
+            sourceMinimum
+          )
+        );
+        const sourceSurplus = Math.max(
+          Math.floor(sourceStock - sourceFloor),
+          0
         );
 
-        const destinationNeed = Math.ceil(
-          Math.max(destinationMinimum - destinationStock, 0)
-        );
+        const donorBatches =
+          batchesByPhcMedicine.get(
+            `${source.phc_id}-${source.medicine_id}`
+          ) || [];
 
-        const quantity = Math.min(
-          sourceSurplus,
-          destinationNeed > 0
-            ? destinationNeed
-            : Math.ceil(destinationMinimum * 0.5)
-        );
+        for (const batch of donorBatches) {
+          const plan = planExpiryAwareBatch({
+            batch,
+            donorSurplus: sourceSurplus,
+            destinationNeed,
+            receiverDailyDemand: Number(
+              destination.avg_daily_consumption
+            ),
+          });
+          if (!plan) continue;
 
-        if (quantity <= 0) {
-          continue;
+          const distanceKm = Number(distance.toFixed(1));
+          candidates.push({
+            source_phc: source.phc_id,
+            source_phc_name: source.phc_name,
+            source_district: source.district,
+            destination_phc: destination.phc_id,
+            destination_phc_name: destination.phc_name,
+            destination_district: destination.district,
+            medicine_id: destination.medicine_id,
+            medicine_name: destination.medicine_name,
+            unit: destination.unit,
+            source_stock: sourceStock,
+            destination_stock: destinationStock,
+            source_minimum: sourceMinimum,
+            destination_minimum: destinationMinimum,
+            quantity: plan.quantity,
+            distance_km: distanceKm,
+            shortage_risk_pct: destinationRisk.shortage_risk_pct,
+            risk_level: destinationRisk.risk_level,
+            days_remaining: destinationRisk.days_remaining,
+            avg_daily_consumption: Number(
+              destination.avg_daily_consumption
+            ),
+            lead_time_days: Number(destination.lead_time_days),
+            batch_no: batch.batch_no,
+            expiry_date: batch.expiry_date,
+            projected_waste_avoided: plan.projected_waste_avoided,
+            reason: transferReason(batch, plan),
+            match_score: scoreTransferMatch({
+              shortageRiskPct: destinationRisk.shortage_risk_pct,
+              distanceKm,
+              quantity: plan.quantity,
+              projectedWasteAvoided: plan.projected_waste_avoided,
+            }),
+          });
+          break;
         }
-
-        recommendations.push({
-          source_phc: source.phc_id,
-          source_phc_name: source.phc_name,
-          source_district: source.district,
-          destination_phc: destination.phc_id,
-          destination_phc_name: destination.phc_name,
-          destination_district: destination.district,
-          medicine_id: destination.medicine_id,
-          medicine_name: destination.medicine_name,
-          unit: destination.unit,
-          source_stock: sourceStock,
-          destination_stock: destinationStock,
-          source_minimum: sourceMinimum,
-          destination_minimum: destinationMinimum,
-          quantity,
-          distance_km: Number(distance.toFixed(1)),
-          shortage_risk_pct: destinationRisk.shortage_risk_pct,
-          risk_level: destinationRisk.risk_level,
-          days_remaining: destinationRisk.days_remaining,
-          avg_daily_consumption: Number(
-            destination.avg_daily_consumption
-          ),
-        });
       }
     }
 
-    recommendations.sort((a, b) => {
-      if (b.shortage_risk_pct !== a.shortage_risk_pct) {
-        return b.shortage_risk_pct - a.shortage_risk_pct;
-      }
-
-      return a.distance_km - b.distance_km;
-    });
-
     const uniqueRecommendations = [];
     const usedDestinations = new Set();
+    const remainingSurplus = new Map();
+    const remainingBatches = new Map();
 
-    for (const recommendation of recommendations) {
+    candidates.sort(
+      (a, b) =>
+        b.match_score - a.match_score ||
+        b.shortage_risk_pct - a.shortage_risk_pct ||
+        a.distance_km - b.distance_km
+    );
+
+    for (const recommendation of candidates) {
       const key = `${recommendation.destination_phc}-${recommendation.medicine_id}`;
 
       if (usedDestinations.has(key)) {
         continue;
       }
 
+      const donorKey = `${recommendation.source_phc}-${recommendation.medicine_id}`;
+      const source = inventory.find(
+        (item) =>
+          item.phc_id === recommendation.source_phc &&
+          item.medicine_id === recommendation.medicine_id
+      );
+      const donorBatches = batchesByPhcMedicine.get(donorKey) || [];
+      if (!source || donorBatches.length === 0) continue;
+
+      if (!remainingSurplus.has(donorKey)) {
+        const donorFloor = Math.ceil(
+          Math.max(
+            2 *
+              Number(source.lead_time_days) *
+              Number(source.avg_daily_consumption),
+            Number(source.minimum_stock)
+          )
+        );
+        remainingSurplus.set(
+          donorKey,
+          Math.max(Math.floor(Number(source.current_stock) - donorFloor), 0)
+        );
+      }
+
+      const destination = inventory.find(
+        (item) =>
+          item.phc_id === recommendation.destination_phc &&
+          item.medicine_id === recommendation.medicine_id
+      );
+      if (!destination) continue;
+      const destinationTarget = Math.ceil(
+        3 *
+          Number(destination.lead_time_days) *
+          Number(destination.avg_daily_consumption)
+      );
+      const currentNeed = Math.max(
+        destinationTarget - Number(destination.current_stock),
+        0
+      );
+      let selectedBatch = null;
+      let selectedBatchState = null;
+      let plan = null;
+
+      for (const candidateBatch of donorBatches) {
+        const batchKey = `${donorKey}-${candidateBatch.batch_no}`;
+        if (!remainingBatches.has(batchKey)) {
+          remainingBatches.set(batchKey, {
+            quantity: Number(candidateBatch.quantity),
+            projected_waste: Number(candidateBatch.projected_waste),
+            days_to_expiry: Number(candidateBatch.days_to_expiry),
+            batch_no: candidateBatch.batch_no,
+            expiry_date: candidateBatch.expiry_date,
+          });
+        }
+
+        const availableBatch = remainingBatches.get(batchKey);
+        const candidatePlan = planExpiryAwareBatch({
+          batch: availableBatch,
+          donorSurplus: remainingSurplus.get(donorKey),
+          destinationNeed: currentNeed,
+          receiverDailyDemand: Number(destination.avg_daily_consumption),
+        });
+        if (!candidatePlan) continue;
+
+        selectedBatch = candidateBatch;
+        selectedBatchState = availableBatch;
+        plan = candidatePlan;
+        break;
+      }
+
+      if (!selectedBatch || !selectedBatchState || !plan) continue;
+
+      const batchKey = `${donorKey}-${selectedBatch.batch_no}`;
+      recommendation.batch_no = selectedBatch.batch_no;
+      recommendation.expiry_date = selectedBatch.expiry_date;
+      recommendation.quantity = plan.quantity;
+      recommendation.projected_waste_avoided =
+        plan.projected_waste_avoided;
+      recommendation.reason = transferReason(selectedBatch, plan);
+      recommendation.match_score = scoreTransferMatch({
+        shortageRiskPct: recommendation.shortage_risk_pct,
+        distanceKm: recommendation.distance_km,
+        quantity: plan.quantity,
+        projectedWasteAvoided: plan.projected_waste_avoided,
+      });
+      recommendation.procurement_context =
+        `Procurement planning covers ${
+          Number(destination.lead_time_days) + REVIEW_PERIOD_DAYS
+        } days at ${
+          Number(destination.avg_daily_consumption)
+        } units per day, plus ${Number(destination.minimum_stock)} safety-stock units. ` +
+        `The procurement plan subtracts these ${plan.quantity} proposed transfer units from its order quantity.`;
+
+      remainingSurplus.set(
+        donorKey,
+        Math.max(
+          remainingSurplus.get(donorKey) -
+            (plan.quantity - plan.projected_waste_avoided),
+          0
+        )
+      );
+      remainingBatches.set(batchKey, {
+        ...selectedBatchState,
+        quantity: selectedBatchState.quantity - plan.quantity,
+        projected_waste:
+          selectedBatchState.projected_waste -
+          plan.projected_waste_avoided,
+      });
       usedDestinations.add(key);
       uniqueRecommendations.push(recommendation);
 

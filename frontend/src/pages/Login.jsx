@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 export default function Login() {
@@ -9,6 +9,8 @@ export default function Login() {
   const [isLoading, setIsLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const returnTo = location.state?.from;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -17,7 +19,16 @@ export default function Login() {
 
     try {
       await login(username, password);
-      navigate("/");
+      navigate(
+        returnTo
+          ? {
+              pathname: returnTo.pathname,
+              search: returnTo.search,
+              hash: returnTo.hash,
+            }
+          : "/",
+        { replace: true }
+      );
     } catch (err) {
       setError(
         err.response?.data?.error || "Failed to login. Please try again."
@@ -32,12 +43,30 @@ export default function Login() {
       <div className="w-full max-w-md space-y-8 rounded-xl bg-white p-10 shadow-lg">
         <div>
           <h2 className="mt-6 text-center text-3xl font-bold tracking-tight text-gray-900">
-            HealthResilience
+            Health Help
           </h2>
           <p className="mt-2 text-center text-sm text-gray-600">
-            Sign in to access your PHC dashboard
+            Sign in to access official tools
           </p>
         </div>
+
+        {location.state?.reason === "official" && (
+          <div
+            role="alert"
+            className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"
+          >
+            This feature is for authorized health officials. Sign in with
+            your official account to continue.
+          </div>
+        )}
+
+        <Link
+          to="/"
+          className="block text-center text-sm font-medium text-indigo-600 hover:text-indigo-500"
+        >
+          Return to public demo
+        </Link>
+
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
           <div className="space-y-4 rounded-md shadow-sm">
             <div>

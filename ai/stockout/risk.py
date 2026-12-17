@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 @dataclass
 class StockoutRisk:
-    days_remaining: float
+    days_remaining: float | None
     risk_level: str
     stockout_probability: float
 
@@ -34,7 +34,7 @@ def calculate_stockout_risk(
     otherwise                          -> LOW
     """
     if avg_daily_consumption <= 0:
-        return StockoutRisk(days_remaining=float("inf"), risk_level="LOW", stockout_probability=0.0)
+        return StockoutRisk(days_remaining=None, risk_level="LOW", stockout_probability=0.0)
 
     days_remaining = current_stock / avg_daily_consumption
 

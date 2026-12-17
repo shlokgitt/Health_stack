@@ -1,5 +1,7 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { getSystemStatus } from "../services/api.js";
 
 const navigation = [
   {
@@ -23,34 +25,104 @@ const navigation = [
     icon: "↗",
   },
   {
-  name: "Expiry",
-  path: "/expiry",
-  icon: "◷",
-},
+    name: "Expiry",
+    path: "/expiry",
+    icon: "◷",
+  },
+  {
+    name: "Procurement",
+    path: "/procurement",
+    icon: "▣",
+  },
 ];
 
 export default function Layout() {
   const { user, logout } = useAuth();
+  const [systemStatus, setSystemStatus] = useState("checking");
+
+  useEffect(() => {
+    let active = true;
+
+    const checkSystemStatus = async () => {
+      try {
+        await getSystemStatus();
+        if (active) setSystemStatus("online");
+      } catch {
+        if (active) setSystemStatus("offline");
+      }
+    };
+
+    checkSystemStatus();
+    const intervalId = window.setInterval(checkSystemStatus, 30000);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, []);
+
+  const statusStyles = {
+    checking: "bg-slate-100 text-slate-600",
+    online: "bg-emerald-50 text-emerald-700",
+    offline: "bg-red-50 text-red-700",
+  };
+  const statusLabels = {
+    checking: "Checking system",
+    online: "System Live",
+    offline: "System Offline",
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
           <div>
             <h1 className="text-lg font-bold text-slate-900">
-              HealthResilience
+              Health Help
             </h1>
 
             <p className="text-xs text-slate-500">
-              Smart Health & Supply Chain Resilience
+              Medicine Supply Intelligence
             </p>
           </div>
 
           <div className="flex items-center gap-4">
-            <div className="hidden items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 sm:flex">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              System Online
+            <div
+              role="status"
+              aria-live="polite"
+              aria-label={statusLabels[systemStatus]}
+              className={`flex items-center gap-2 rounded-full px-2 py-1.5 text-xs font-medium sm:px-3 ${statusStyles[systemStatus]}`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  systemStatus === "online"
+                    ? "bg-emerald-500"
+                    : systemStatus === "offline"
+                      ? "bg-red-500"
+                      : "bg-slate-400"
+                }`}
+              />
+              <span className="hidden sm:inline">
+                {statusLabels[systemStatus]}
+              </span>
+              <span className="sm:hidden">
+                {systemStatus === "online"
+                  ? "Live"
+                  : systemStatus === "offline"
+                    ? "Offline"
+                    : "Checking"}
+              </span>
             </div>
-            
+
+            {!user && (
+              <Link
+                to="/login"
+                className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-700"
+              >
+                Sign in
+              </Link>
+            )}
+
             {user && (
               <div className="flex items-center gap-3 border-l pl-4 border-slate-200">
                 <div className="text-right hidden sm:block">
@@ -95,20 +167,6 @@ export default function Layout() {
             ))}
           </nav>
 
-          <div className="mx-4 mt-3 hidden rounded-xl bg-slate-50 p-4 md:block">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Track 3
-            </p>
-
-            <p className="mt-1 text-sm font-semibold text-slate-800">
-              Predict before stock-out
-            </p>
-
-            <p className="mt-2 text-xs leading-5 text-slate-500">
-              Monitor PHCs, identify medicine shortages and recommend
-              redistribution between facilities.
-            </p>
-          </div>
         </aside>
 
         <main className="min-w-0 flex-1">

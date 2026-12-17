@@ -10,6 +10,9 @@ const api = axios.create({
   },
 });
 
+export const getSystemStatus = () =>
+  api.get("/health", { timeout: 5000 }).then((response) => response.data);
+
 export const getPhcs = (active = false) =>
   api
     .get("/phcs", {
@@ -44,18 +47,40 @@ export const getRecommendations = ({
     })
     .then((response) => response.data);
 
-export const approveTransfer = (transfer) =>
+export const getProcurement = () =>
+  api.get("/procurement").then((response) => response.data);
+
+export const getTransfers = (status = "") =>
+  api
+    .get("/transfers", {
+      params: status ? { status } : {},
+    })
+    .then((response) => response.data);
+
+export const createTransferProposal = (transfer) =>
   api
     .post("/transfers", {
       source_phc: transfer.source_phc,
       destination_phc: transfer.destination_phc,
       medicine_id: transfer.medicine_id,
+      batch_no: transfer.batch_no,
       quantity: transfer.quantity,
+      projected_waste_avoided: transfer.projected_waste_avoided,
       distance_km: transfer.distance_km,
       explanation: transfer.explanation,
+      reason: transfer.reason,
     })
     .then((response) => response.data);
 
+export const approveTransfer = (transferId) =>
+  api
+    .post(`/transfers/${transferId}/approve`)
+    .then((response) => response.data);
+
+export const rejectTransfer = (transferId) =>
+  api
+    .post(`/transfers/${transferId}/reject`)
+    .then((response) => response.data);
 
     export const getExpiryRisks = ({
   phc_id = "",

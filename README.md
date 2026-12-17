@@ -1,35 +1,40 @@
-# Smart Health & Supply Chain Resilience
+# Health Help — Medicine Supply Intelligence
 
-Predicts medicine shortages before they happen and recommends cross-district transfers to prevent them — using real Indian PHC data, Google Gemini for explainable and multilingual recommendations, and a simulated federated-learning architecture designed to scale across states without centralizing sensitive facility data.
+An AI-powered medicine supply intelligence platform for Primary Health Centres (PHCs). It predicts stock-out risk, identifies medicine at risk of expiring, and recommends transfers between nearby facilities using **real geolocated PHCs with synthetic operational data**.
 
 ---
 
 ## Problem
 
-Public healthcare systems can struggle to maintain real-time visibility into medicine inventory, patient footfall, beds, and staff across their Primary Health Centre network. This leads to preventable stock-outs, inefficient resource allocation, and slow responses during health emergencies — one PHC may have surplus insulin while another, a short distance away, is about to run out.
+Public healthcare systems can struggle to maintain visibility into medicine stocks and patient consumption across their Primary Health Centre network. This can lead to preventable stock-outs and inefficient resource allocation — in the seeded demo, one PHC has surplus insulin while another, a short distance away, is at risk of running out.
 
 ## Solution
 
 This platform shifts PHC resource management from **reactive** (wait for a shortage, then react) to **predictive** (forecast the shortage, act before it happens):
 
-1. **Track** — real-time-style inventory, patient footfall, and bed/staff utilization per PHC
-2. **Forecast** — predict medicine demand for the next 7–30 days using historical consumption and footfall trends
-3. **Predict risk** — estimate stock-out probability per medicine, per facility
-4. **Recommend** — when a shortage is predicted, find nearby facilities with surplus and rank feasible transfers by risk, distance, and delivery time
-5. **Explain** — Google Gemini generates a plain-language explanation for every recommendation, in English and Hindi
+1. **Forecast** — estimate daily medicine demand from historical consumption and patient footfall
+2. **Predict risk** — compare projected stock cover with each medicine's supplier lead time
+3. **Manage expiry** — project batch waste using first-expired-first-out (FEFO) consumption
+4. **Redistribute** — match shortages with nearby batches that the receiving PHC can consume before expiry
+5. **Plan procurement** — calculate order quantities after stock, inbound transfers, and proposed redistributions
+6. **Approve transfers** — authorised PHC staff and district/state administrators can approve or reject proposals
+7. **Explain** — Gemini can explain deterministic recommendations in English and Hindi when configured
 
 ---
 
 ## Features
 
-- 📊 **Live dashboard** — national/state overview with PHC-level drill-down
+- 📊 **Operational dashboard** — overview with PHC-level drill-down
 - 🗺️ **Interactive map** — facilities color-coded by risk (normal / warning / critical)
-- 📈 **Demand forecasting** — XGBoost/LightGBM model trained on historical consumption + footfall
+- 📈 **Demand forecasting** — XGBoost model trained on historical consumption + footfall
 - ⚠️ **Stock-out risk engine** — days-of-stock-remaining calculation with risk categorization
-- 🔁 **Redistribution recommendations** — rule-based ranking of surplus-to-shortage transfers
-- 🤖 **Gemini-powered explanations** — natural-language reasoning behind every recommendation
-- 🌐 **Multilingual alerts** — English + Hindi, since PHC-level health workers aren't always English-first
-- 🕸️ **Simulated federated learning** — models trained per-district on partitioned data with weight averaging, demonstrating a privacy-preserving architecture without centralizing raw facility data
+- ⌛ **Expiry intelligence** — FEFO batch projections identify stock likely to expire unused
+- 🔁 **Redistribution recommendations** — expiry-aware, lead-time-based proposals with batch and distance details
+- 🛒 **Procurement planning** — order quantities account for lead time, review period, safety stock, and transfer coverage
+- ✅ **Transfer workflow** — proposals are approved or rejected by authenticated staff; approval updates the as-of inventory snapshot and batches
+- 🤖 **Recommendation explanations** — optional Gemini-generated English/Hindi explanations; deterministic fallback text works without the API
+- 🌐 **Hindi localization** — recommendation explanations can be translated to Hindi when Gemini is configured
+- 🕸️ **Federated-learning simulation** — demonstrates partitioning and weight averaging; it is not deployed federated learning across live PHCs
 
 ---
 
@@ -40,10 +45,10 @@ This platform shifts PHC resource management from **reactive** (wait for a short
 | Frontend | React, Tailwind CSS, Recharts, Leaflet |
 | Backend | Node.js / Express |
 | Database | PostgreSQL |
-| AI / ML | Python, Pandas, NumPy, Scikit-learn, XGBoost / LightGBM |
+| AI / ML | Python, Pandas, NumPy, Scikit-learn, XGBoost |
 | GenAI | Google Gemini API |
 | Federated Learning | Simulated (data partitioning + weight averaging) |
-| Deployment | Vercel (frontend) + Railway/Render (backend + DB) |
+| Possible deployment targets | Vercel (frontend) + Railway/Render (backend + DB) |
 
 ---
 
@@ -54,39 +59,52 @@ React Frontend
       ↓
 Node.js / Express API
       ├── PostgreSQL
+      ├── Expiry-aware redistribution matching (FEFO batches + recipient demand)
       └── Python AI Service
-            ├── Demand Forecast (XGBoost/LightGBM)
+            ├── Demand Forecast
             ├── Stock-Out Prediction
-            ├── Redistribution Optimization
             ├── Federated Learning (simulated)
             └── Gemini (explanations + Hindi localization)
 ```
 
-Each PHC is modeled as a node with its own local data (inventory, consumption, footfall). Forecasting models are trained per-district and aggregated centrally — demonstrating the architecture for privacy-preserving, scalable training without requiring raw data to leave its source.
+Redistribution and procurement quantities are calculated deterministically in the Node.js backend. The Python AI service provides forecasts and stock-out predictions; Gemini only explains the supplied facts and does not decide quantities. Federated learning is a code simulation, not a live privacy-preserving deployment.
 
 ---
 
 ## Dataset
 
-- **Facility data**: 24 real, geolocated Primary Health Centres across 6 districts in Uttar Pradesh and Rajasthan, sourced from the [All India Health Centres Directory](https://www.data.gov.in/catalog/all-india-health-centres-directory) (geocoded facility data, originally compiled 2016 — facility *locations* don't change, so this remains accurate; only operational data below is time-sensitive)
-- **Bed/staffing estimates**: calibrated against real state-wise aggregate counts from Rural Health Statistics (`data/RS_Session_265_AU_1714_B.csv`, `data/RS_Session_266_AU_911_C_to_D_iii.csv`), combined with IPHS norms (4–6 beds per PHC)
-- **Operational data**: medicine stock, consumption, and patient footfall are **synthetic but realistic** — footfall drives consumption (not independent random values), stock depletes and refills on a simulated supplier lead time, and reorder cycles produce genuine stock-out risk patterns. Live PHC inventory data isn't publicly available, so this layer is generated; see the reasoning in `data/03_generate_timeseries.py`.
+- **Facility locations**: real geolocated Primary Health Centres sourced from the [All India Health Centres Directory](https://www.data.gov.in/catalog/all-india-health-centres-directory). The operational demo uses a selected PHC subset.
+- **Bed/staffing estimates**: simulated per-facility estimates calibrated against public state-level aggregates and IPHS norms; they are not real PHC-level staffing records.
+- **Operational data**: stock, consumption, patient footfall, inventory batches, expiry dates, supplier lead times, and shelf lives are **simulated**. Footfall drives consumption, and stock depletes and refills on simulated reorder cycles. Live PHC inventory data is not used.
+- **Seeded demo scenario**: selected PHC–medicine rows are deliberately adjusted by `data/04_seed_demo_and_batches.py` to make shortage, surplus, and expiry flows visible. This scenario is illustrative, not a live prediction about those facilities.
 - Pipeline scripts (rerunnable, config at top of each file):
   - [`data/01_clean_phcs.py`](./data/01_clean_phcs.py) — cleans and samples the raw facility directory
   - [`data/02_medicines.py`](./data/02_medicines.py) — builds the medicine master list
   - [`data/03_generate_timeseries.py`](./data/03_generate_timeseries.py) — generates footfall, consumption, and inventory time series
 - Loading into Postgres: [`db/load_data.py`](./db/load_data.py)
 
+### Forecast evaluation
+
+The current chronological 30-day next-day holdout reports XGBoost MAE **2.02** versus **3.08** for the naive 7-day-average baseline. That evaluation uses same-day footfall, which is not known in advance. In the 7-day-horizon backtest, XGBoost and the 30-day-average baseline each reported MAE **1.54**. Therefore the operational forecast is wired into decisions, but is not claimed to outperform a simple method at the 7-day horizon. Forecast and inventory values are simulated.
+
+## Expiry intelligence
+
+Inventory batches are consumed FEFO (first-expired, first-out) to estimate how many units may remain unused by expiry. Expiry-aware transfer proposals identify the donor batch and avoid sending more medicine than the receiving PHC's projected demand can consume before that date.
+
+## Procurement planning
+
+The order plan covers forecast demand over supplier lead time plus a 7-day review period. The configured `minimum_stock` is used as the safety-stock buffer; current stock, unapplied approved inbound transfers, and proposed redistributions are deducted. Expected arrival dates are calculated from the latest date in the simulated dataset, not the wall-clock date.
+
 ---
 
 ## Project Structure
 
 ```
-health-resilience/
+Health_stack/
 ├── frontend/
 │   └── src/
 │       ├── components/
-│       ├── pages/
+│       ├── pages/       # includes expiry and procurement views
 │       ├── charts/
 │       ├── maps/
 │       └── services/
@@ -95,11 +113,11 @@ health-resilience/
 │   ├── routes/
 │   ├── models/
 │   ├── middleware/
+│   ├── services/        # forecast, risk, expiry, redistribution, procurement
 │   └── server.js
 ├── ai/
 │   ├── forecasting/
 │   ├── stockout/
-│   ├── optimization/
 │   ├── federated/       # simulated FL logic
 │   └── gemini/           # explanation + translation calls
 ├── data/
@@ -110,9 +128,15 @@ health-resilience/
 │   ├── inventory.csv
 │   ├── 01_clean_phcs.py
 │   ├── 02_medicines.py
-│   └── 03_generate_timeseries.py
+│   ├── 03_generate_timeseries.py
+│   ├── 04_seed_demo_and_batches.py
+│   └── inventory_batches.csv
 ├── db/
 │   ├── schema.sql
+│   ├── auth_migration.sql
+│   ├── expiry_migration.sql
+│   ├── lead_time_migration.sql
+│   ├── transfer_workflow_migration.sql
 │   └── load_data.py
 └── README.md
 ```
@@ -124,48 +148,58 @@ health-resilience/
 ### Prerequisites
 - Node.js (v18+)
 - Python (3.10+)
-- PostgreSQL
-- A Google Gemini API key
+- A PostgreSQL database (the demo is configured for Neon)
+- A Google Gemini API key (optional; deterministic fallback explanations are available)
 
 ### Installation
 
 ```bash
 # Clone the repo
-git clone https://github.com/<your-org>/health-resilience.git
-cd health-resilience
+git clone https://github.com/shlokgitt/Health_stack.git
+cd Health_stack
 
-# Database — create it, then apply the schema and load the dataset
-createdb health_resilience
-psql health_resilience -f db/schema.sql
-cd db && pip install -r ../ai/requirements.txt && cp .env.example .env  # add DATABASE_URL
-python load_data.py
-cd ..
-
-# Backend
+# Backend and database migrations (set DATABASE_URL in backend/.env)
 cd backend
 npm install
-cp .env.example .env   # add DATABASE_URL
-npm run dev             # runs on http://localhost:5000
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+node runSql.cjs ..\db\schema.sql
+node runSql.cjs ..\db\auth_migration.sql
+node runSql.cjs ..\db\expiry_migration.sql
+node runSql.cjs ..\db\lead_time_migration.sql
+node runSql.cjs ..\db\transfer_workflow_migration.sql
+Set-Location ..
+
+# Load the synthetic data (set DATABASE_URL in db/.env)
+if (-not (Test-Path db\.env)) { Copy-Item db\.env.example db\.env }
+python -m pip install -r ai\requirements.txt
+Push-Location data
+python 04_seed_demo_and_batches.py
+Pop-Location
+python db\load_data.py
+
+# Run the backend in its own terminal
+cd backend
+npm run dev
 
 # AI service (separate terminal)
 cd ai
-pip install -r requirements.txt
-cp .env.example .env   # add GEMINI_API_KEY
+python -m pip install -r requirements.txt
+if (-not (Test-Path .env)) { Copy-Item .env.example .env } # set GEMINI_API_KEY if using Gemini
 python -m uvicorn main:app --reload --port 8000
 
 # Frontend (separate terminal)
 cd frontend
 npm install
-cp .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 npm run dev             # runs on http://localhost:5173
 ```
 
-**Try it works**: once the backend and DB are up, `curl http://localhost:5000/api/phcs` should return your 24 seeded PHCs. Once the AI service is up, `curl -X POST http://localhost:8000/predictions/stockout -H "Content-Type: application/json" -d '{"phc_id":"PHC001","medicine_id":"MED004","current_stock":80,"avg_daily_consumption":25,"supplier_lead_time_days":7}'` should return a CRITICAL risk level.
+Operational stock, demand, batch, and lead-time values are simulated. Authenticated PHC or district/state administrator accounts are required to access the application and transfer actions.
 
 ### Environment Variables
 
 ```
-DATABASE_URL=postgresql://user:password@localhost:5432/health_resilience
+DATABASE_URL=your_postgresql_connection_string
 GEMINI_API_KEY=your_gemini_api_key
 AI_SERVICE_URL=http://localhost:8000
 ```
@@ -183,23 +217,21 @@ GET  /api/alerts                 # active stock-out alerts
 GET  /api/forecasts/:phcId       # demand forecast
 POST /api/predictions/stockout   # stock-out risk for a given medicine/PHC
 GET  /api/recommendations        # ranked redistribution recommendations
-POST /api/transfers              # approve a recommended transfer
+GET  /api/expiry-risks           # expiry risk by batch
+GET  /api/procurement            # order plan adjusted for transfer coverage
+GET  /api/transfers              # proposals and decisions
+POST /api/transfers              # create a proposed transfer
+POST /api/transfers/:id/approve  # approve and apply the transfer
+POST /api/transfers/:id/reject   # reject a proposal
 ```
 
 ---
-
-## Demo
-
-- 🎥 **Demo video**: [link]
-- 🚀 **Live deployment**: [link]
-- 📊 **Pitch deck**: [link]
 
 ---
 
 ## Team
 
-- Shlok — [role]
-- [Teammate] — [role]
+- Shlok
 
 ---
 
@@ -209,7 +241,7 @@ POST /api/transfers              # approve a recommended transfer
 - Differential privacy and secure aggregation
 - Emergency-mode simulation for sudden demand spikes
 - Bed and staff allocation prediction
-- Role-based access control (Government Admin / District Admin / PHC Manager)
+- More granular district/state-level access policies
 - Expansion beyond the current pilot states to full national coverage
 
 ---

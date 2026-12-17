@@ -11,6 +11,13 @@ import {
   getInventoryOverview,
 } from "../controllers/inventoryController.js";
 import { listAlerts } from "../controllers/alertController.js";
+import { listProcurement } from "../controllers/procurementController.js";
+import {
+  approveTransfer,
+  createTransferProposal,
+  listTransfers,
+  rejectTransfer,
+} from "../controllers/transferController.js";
 import {
   listRecommendations,
 } from "../controllers/recommendationController.js";
@@ -21,6 +28,16 @@ const router = Router();
 
 const AI_SERVICE_URL =
   process.env.AI_SERVICE_URL || "http://localhost:8000";
+
+router.get("/health", async (req, res) => {
+  try {
+    await pool.query("SELECT 1");
+    res.json({ status: "ok" });
+  } catch (error) {
+    console.error("Health check failed:", error.message);
+    res.status(503).json({ status: "unavailable" });
+  }
+});
 
 /* =========================
    AUTH ROUTES
@@ -122,8 +139,10 @@ router.post("/predictions/stockout", authenticate, async (req, res) => {
         i.current_stock,
         i.minimum_stock,
         i.maximum_stock,
-        i.date
+        i.date,
+        m.lead_time_days
       FROM inventory i
+      JOIN medicine m ON m.medicine_id = i.medicine_id
       WHERE i.phc_id = $1
         AND i.medicine_id = $2
       ORDER BY i.date DESC
@@ -174,7 +193,7 @@ router.post("/predictions/stockout", authenticate, async (req, res) => {
 
       avg_daily_consumption: avgDailyConsumption,
 
-      supplier_lead_time_days: 5,
+      supplier_lead_time_days: Number(inventory.lead_time_days),
     };
 
     console.log("Stockout AI request:", aiPayload);
@@ -200,6 +219,7 @@ router.post("/predictions/stockout", authenticate, async (req, res) => {
       minimum_stock: Number(inventory.minimum_stock),
 
       maximum_stock: Number(inventory.maximum_stock),
+      supplier_lead_time_days: Number(inventory.lead_time_days),
 
       inventory_date: inventory.date,
 
@@ -268,107 +288,19 @@ router.get(
 router.get("/expiry-risks", authenticate, listExpiryRisks);
 
 /* =========================
-   TRANSFER APPROVAL
+   PROCUREMENT
 ========================= */
 
-router.post("/transfers", authenticate, async (req, res) => {
-  try {
-    const {
-      source_phc,
-      destination_phc,
-      medicine_id,
-      quantity,
-      distance_km,
-      explanation,
-    } = req.body;
+router.get("/procurement", authenticate, listProcurement);
 
+/* =========================
+   TRANSFER WORKFLOW
+========================= */
 
-    /* -------------------------
-       Validate required fields
-    ------------------------- */
-
-    if (
-      !source_phc ||
-      !destination_phc ||
-      !medicine_id ||
-      !quantity
-    ) {
-      return res.status(400).json({
-        error:
-          "source_phc, destination_phc, medicine_id and quantity are required",
-      });
-    }
-
-
-    /* -------------------------
-       Prevent same PHC transfer
-    ------------------------- */
-
-    if (source_phc === destination_phc) {
-      return res.status(400).json({
-        error: "Source and destination PHCs must be different",
-      });
-    }
-
-
-    /* -------------------------
-       Validate quantity
-    ------------------------- */
-
-    if (Number(quantity) <= 0) {
-      return res.status(400).json({
-        error: "Transfer quantity must be greater than zero",
-      });
-    }
-
-
-    /* -------------------------
-       Insert approved transfer
-    ------------------------- */
-
-    const result = await pool.query(
-      `
-      INSERT INTO transfer (
-        source_phc,
-        destination_phc,
-        medicine_id,
-        quantity,
-        distance_km,
-        status,
-        explanation
-      )
-      VALUES ($1, $2, $3, $4, $5, 'approved', $6)
-      RETURNING *
-      `,
-      [
-        source_phc,
-        destination_phc,
-        medicine_id,
-        Number(quantity),
-        distance_km || null,
-        explanation || null,
-      ]
-    );
-
-
-    /* -------------------------
-       Return created transfer
-    ------------------------- */
-
-    res.status(201).json({
-      message: "Transfer approved successfully",
-      transfer: result.rows[0],
-    });
-
-  } catch (error) {
-    console.error("Transfer error:", error);
-
-    res.status(500).json({
-      error: "Failed to create transfer",
-      details: error.message,
-    });
-  }
-});
+router.get("/transfers", authenticate, listTransfers);
+router.post("/transfers", authenticate, createTransferProposal);
+router.post("/transfers/:transferId/approve", authenticate, approveTransfer);
+router.post("/transfers/:transferId/reject", authenticate, rejectTransfer);
 
 
 /* =========================

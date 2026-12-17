@@ -77,7 +77,7 @@ export default function Dashboard() {
         </p>
 
         <h1 className="mt-1 text-2xl font-bold text-slate-900">
-          Health Resilience Dashboard
+          Health Help Dashboard
         </h1>
 
         <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">

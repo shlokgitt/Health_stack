@@ -1,32 +1,58 @@
 import { useEffect, useState } from "react";
 import {
   approveTransfer,
+  createTransferProposal,
+  getInventoryOverview,
   getRecommendations,
+  getTransfers,
+  rejectTransfer,
 } from "../services/api.js";
 
 export default function RecommendationsView() {
   const [recommendations, setRecommendations] = useState([]);
+  const [medicines, setMedicines] = useState([]);
+  const [medicineId, setMedicineId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [approving, setApproving] = useState(null);
-  const [approved, setApproved] = useState(new Set());
+  const [processing, setProcessing] = useState(null);
+  const [transfers, setTransfers] = useState([]);
 
   useEffect(() => {
-    loadRecommendations();
+    getInventoryOverview()
+      .then((rows) => {
+        const options = new Map();
+        for (const row of rows) {
+          options.set(row.medicine_id, row.medicine_name);
+        }
+        setMedicines(
+          Array.from(options, ([id, name]) => ({ id, name })).sort((a, b) =>
+            a.name.localeCompare(b.name)
+          )
+        );
+      })
+      .catch((err) => {
+        console.warn("Unable to load medicine filter options:", err.message);
+      });
   }, []);
 
-  async function loadRecommendations() {
+  useEffect(() => {
+    loadRecommendations(medicineId);
+  }, [medicineId]);
+
+  async function loadRecommendations(selectedMedicineId = medicineId) {
     try {
       setLoading(true);
       setError("");
 
-      const result = await getRecommendations({
-        limit: 12,
-      });
-
-      setRecommendations(
-        result.recommendations || []
-      );
+      const [result, transferResult] = await Promise.all([
+        getRecommendations({
+          limit: 30,
+          medicine_id: selectedMedicineId,
+        }),
+        getTransfers("proposed"),
+      ]);
+      setRecommendations(result.recommendations || []);
+      setTransfers(transferResult.transfers || []);
     } catch (err) {
       setError(
         err.response?.data?.error ||
@@ -38,26 +64,40 @@ export default function RecommendationsView() {
     }
   }
 
-  async function handleApprove(recommendation) {
+  async function handlePropose(recommendation) {
     const key = getRecommendationKey(recommendation);
 
     try {
-      setApproving(key);
-
-      await approveTransfer(recommendation);
-
-      setApproved((previous) => {
-        const next = new Set(previous);
-        next.add(key);
-        return next;
-      });
+      setProcessing(key);
+      await createTransferProposal(recommendation);
+      await loadRecommendations(medicineId);
     } catch (err) {
       alert(
         err.response?.data?.error ||
-          "Failed to approve transfer"
+          "Failed to create transfer proposal"
       );
     } finally {
-      setApproving(null);
+      setProcessing(null);
+    }
+  }
+
+  async function handleDecision(transfer, decision) {
+    const key = getRecommendationKey(transfer);
+    try {
+      setProcessing(key);
+      if (decision === "approve") {
+        await approveTransfer(transfer.transfer_id);
+      } else {
+        await rejectTransfer(transfer.transfer_id);
+      }
+      await loadRecommendations(medicineId);
+    } catch (err) {
+      alert(
+        err.response?.data?.error ||
+          `Failed to ${decision} transfer`
+      );
+    } finally {
+      setProcessing(null);
     }
   }
 
@@ -79,12 +119,26 @@ export default function RecommendationsView() {
           </p>
         </div>
 
-        <button
-          onClick={loadRecommendations}
-          className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
-        >
-          Refresh Recommendations
-        </button>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <select
+            value={medicineId}
+            onChange={(event) => setMedicineId(event.target.value)}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"
+          >
+            <option value="">All medicines</option>
+            {medicines.map((medicine) => (
+              <option key={medicine.id} value={medicine.id}>
+                {medicine.name}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={() => loadRecommendations(medicineId)}
+            className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
+          >
+            Refresh Recommendations
+          </button>
+        </div>
       </div>
 
       {loading && (
@@ -129,19 +183,21 @@ export default function RecommendationsView() {
           {recommendations.map((recommendation) => {
             const key =
               getRecommendationKey(recommendation);
-
-            const isApproved = approved.has(key);
-            const isApproving = approving === key;
+            const transfer = transfers.find(
+              (item) =>
+                getTransferKey(item) === getTransferKey(recommendation)
+            );
+            const isProcessing = processing === key;
 
             return (
               <RecommendationCard
                 key={key}
                 recommendation={recommendation}
-                isApproved={isApproved}
-                isApproving={isApproving}
-                onApprove={() =>
-                  handleApprove(recommendation)
-                }
+                transfer={transfer}
+                isProcessing={isProcessing}
+                onPropose={() => handlePropose(recommendation)}
+                onApprove={() => handleDecision(transfer, "approve")}
+                onReject={() => handleDecision(transfer, "reject")}
               />
             );
           })}
@@ -153,9 +209,11 @@ export default function RecommendationsView() {
 
 function RecommendationCard({
   recommendation,
-  isApproved,
-  isApproving,
+  transfer,
+  isProcessing,
+  onPropose,
   onApprove,
+  onReject,
 }) {
   const riskClass =
     recommendation.risk_level === "CRITICAL"
@@ -240,6 +298,21 @@ function RecommendationCard({
           />
         </div>
 
+        <div className="mt-4 rounded-lg border border-amber-100 bg-amber-50 p-4">
+          <p className="text-sm font-semibold text-amber-900">
+            Expiry-aware batch: {recommendation.batch_no}
+          </p>
+          <p className="mt-1 text-xs text-amber-800">
+            Expires {recommendation.expiry_date}
+            {" · "}
+            {recommendation.projected_waste_avoided} projected-waste units
+            avoided
+          </p>
+          <p className="mt-2 text-sm leading-5 text-amber-950/80">
+            {recommendation.reason}
+          </p>
+        </div>
+
         <div className="mt-5 rounded-xl border border-violet-100 bg-violet-50 p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -275,21 +348,42 @@ function RecommendationCard({
           </p>
         </div>
 
-        <button
-          disabled={isApproved || isApproving}
-          onClick={onApprove}
-          className={`mt-5 w-full rounded-lg px-4 py-3 text-sm font-semibold transition ${
-            isApproved
-              ? "cursor-default bg-emerald-100 text-emerald-700"
-              : "bg-slate-900 text-white hover:bg-slate-800 disabled:cursor-wait disabled:opacity-60"
-          }`}
-        >
-          {isApproved
-            ? "✓ Transfer Approved"
-            : isApproving
-            ? "Approving..."
-            : "Approve Transfer"}
-        </button>
+        {transfer?.status === "proposed" ? (
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <button
+              disabled={isProcessing}
+              onClick={onApprove}
+              className="rounded-lg bg-emerald-700 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+            >
+              {isProcessing ? "Saving..." : "Approve Transfer"}
+            </button>
+            <button
+              disabled={isProcessing}
+              onClick={onReject}
+              className="rounded-lg border border-red-200 bg-white px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+            >
+              Reject
+            </button>
+          </div>
+        ) : transfer ? (
+          <div
+            className={`mt-5 rounded-lg px-4 py-3 text-center text-sm font-semibold ${
+              transfer.status === "approved"
+                ? "bg-emerald-100 text-emerald-700"
+                : "bg-slate-100 text-slate-600"
+            }`}
+          >
+            Transfer {transfer.status}
+          </div>
+        ) : (
+          <button
+            disabled={isProcessing}
+            onClick={onPropose}
+            className="mt-5 w-full rounded-lg bg-slate-900 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-wait disabled:opacity-60"
+          >
+            {isProcessing ? "Submitting..." : "Propose Transfer"}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -364,5 +458,14 @@ function getRecommendationKey(recommendation) {
     recommendation.source_phc,
     recommendation.destination_phc,
     recommendation.medicine_id,
+  ].join("-");
+}
+
+function getTransferKey(transfer) {
+  return [
+    transfer.source_phc,
+    transfer.destination_phc,
+    transfer.medicine_id,
+    transfer.batch_no,
   ].join("-");
 }

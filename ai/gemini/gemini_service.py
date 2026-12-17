@@ -21,35 +21,70 @@ from dotenv import load_dotenv
 load_dotenv()
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
-MODEL_NAME = "gemini-3.6-flash"  # fast + cheap, good fit for short generations
+MODEL_NAME = "gemini-3.8-flash"
 
 _client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
 
 def explain_recommendation(source_phc: str, destination_phc: str, medicine: str,
-                            quantity: int, distance_km: float, shortage_risk_pct: float) -> str:
+                            quantity: int, distance_km: float, shortage_risk_pct: float,
+                            days_remaining: float | None = None,
+                            supplier_lead_time_days: int | None = None,
+                            batch_no: str | None = None,
+                            expiry_date: str | None = None,
+                            projected_waste_avoided: int = 0,
+                            procurement_context: str | None = None) -> str:
     """
     Generates the natural-language "Reasons" text shown on the AI
     Recommendation card (plan doc Section 12, Screen 6).
     """
     if _client is None:
-        # Fallback so the app doesn't break in dev without a key configured
-        return (f"{destination_phc} has a {shortage_risk_pct}% shortage risk for {medicine}. "
-                f"{source_phc} has surplus stock {distance_km}km away. "
-                f"Recommending a transfer of {quantity} units.")
+        fallback = (f"{destination_phc} has a {shortage_risk_pct}% shortage risk for {medicine}. "
+                    f"{source_phc} is {distance_km} km away. A transfer of {quantity} units is recommended.")
+        if days_remaining is not None and supplier_lead_time_days is not None:
+            fallback += (f" Current stock covers about {days_remaining} days, "
+                         f"compared with a {supplier_lead_time_days}-day supplier lead time.")
+        if batch_no and expiry_date:
+            fallback += f" The selected batch {batch_no} expires on {expiry_date}."
+        if projected_waste_avoided > 0:
+            fallback += f" This avoids {projected_waste_avoided} projected-waste units."
+        if procurement_context:
+            fallback += f" {procurement_context}"
+        return fallback
 
-    prompt = f"""You are explaining a medicine redistribution recommendation for a
-healthcare resource management system. Write a short, clear, 2-3 sentence
-explanation for a hospital administrator, based on these facts:
+    facts = [
+        f"- Destination facility: {destination_phc}",
+        f"- Shortage risk: {shortage_risk_pct}%",
+        f"- Medicine: {medicine}",
+        f"- Source facility: {source_phc}",
+        f"- Distance: {distance_km} km",
+        f"- Recommended transfer quantity: {quantity} units",
+    ]
+    if days_remaining is not None:
+        facts.append(f"- Destination stock cover: {days_remaining} days")
+    if supplier_lead_time_days is not None:
+        facts.append(f"- Supplier lead time: {supplier_lead_time_days} days")
+    if batch_no:
+        facts.append(f"- Donor batch: {batch_no}")
+    if expiry_date:
+        facts.append(f"- Donor batch expiry date: {expiry_date}")
+    if projected_waste_avoided > 0:
+        facts.append(
+            f"- Projected waste avoided by this transfer: {projected_waste_avoided} units"
+        )
+    if procurement_context:
+        facts.append(f"- Procurement planning context: {procurement_context}")
 
-- Destination facility: {destination_phc}
-- Shortage risk: {shortage_risk_pct}%
-- Medicine: {medicine}
-- Source facility (has surplus): {source_phc}
-- Distance: {distance_km} km
-- Recommended transfer quantity: {quantity} units
+    prompt = f"""You explain deterministic medicine redistribution decisions to
+healthcare staff. Write a short, clear explanation of why the shortage occurs,
+which PHCs are affected, and how the proposed action reduces risk.
 
-Be direct and factual. Do not invent additional facts beyond what's given."""
+Use only the supplied facts. Do not invent numbers, causes, or actions. The
+numbers and decision are already calculated by the system; explain them rather
+than changing the recommendation.
+
+Facts:
+{chr(10).join(facts)}"""
 
     response = _client.models.generate_content(model=MODEL_NAME, contents=prompt)
     return response.text.strip()

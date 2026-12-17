@@ -25,7 +25,8 @@ CREATE TABLE medicine (
     medicine_id VARCHAR(10) PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     category VARCHAR(100),
-    unit VARCHAR(50)
+    unit VARCHAR(50),
+    lead_time_days INTEGER NOT NULL DEFAULT 5
 );
 
 CREATE TABLE inventory (
@@ -83,12 +84,17 @@ CREATE TABLE transfer (
     source_phc VARCHAR(10) NOT NULL REFERENCES phc(phc_id),
     destination_phc VARCHAR(10) NOT NULL REFERENCES phc(phc_id),
     medicine_id VARCHAR(10) NOT NULL REFERENCES medicine(medicine_id),
+    batch_no VARCHAR(40),
     quantity INTEGER NOT NULL,
+    projected_waste_avoided INTEGER NOT NULL DEFAULT 0,
     distance_km NUMERIC,
-    status VARCHAR(20) DEFAULT 'pending', -- pending | approved | rejected | completed
+    status VARCHAR(20) NOT NULL DEFAULT 'proposed',
+    proposal_reason TEXT,
     explanation TEXT, -- Gemini-generated reasoning
+    inventory_applied_at TIMESTAMPTZ,
     created_at TIMESTAMP DEFAULT NOW()
 );
+CREATE INDEX IF NOT EXISTS idx_transfer_status ON transfer(status);
 
 -- Helpful indexes for the queries the dashboard will run most
 CREATE INDEX idx_inventory_phc_date ON inventory(phc_id, date);
