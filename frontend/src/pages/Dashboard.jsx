@@ -1,23 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { getAlerts, getPhcs } from "../services/api.js";
+import { getDashboardSummary } from "../services/api.js";
 
 export default function Dashboard() {
-  const [phcs, setPhcs] = useState([]);
-  const [alerts, setAlerts] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    Promise.all([
-      getPhcs(),
-      getAlerts(),
-    ])
-      .then(([phcData, alertData]) => {
-        setPhcs(phcData);
-        setAlerts(alertData);
-      })
+    getDashboardSummary()
+      .then(setSummary)
       .catch((err) => {
         setError(
           err.response?.data?.error ||
@@ -57,17 +50,7 @@ export default function Dashboard() {
     );
   }
 
-  const criticalAlerts = alerts.filter(
-    (alert) => alert.risk_level === "CRITICAL"
-  );
-
-  const warningAlerts = alerts.filter(
-    (alert) => alert.risk_level === "WARNING"
-  );
-
-  const activePhcs = phcs.filter(
-    (phc) => phc.is_active
-  );
+  const criticalAlerts = summary.critical_alerts;
 
   return (
     <div className="p-4 sm:p-6 lg:p-8">
@@ -90,25 +73,25 @@ export default function Dashboard() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
           label="PHCs"
-          value={phcs.length}
+          value={summary.phc_count}
           description="Reference network"
         />
 
         <StatCard
           label="Active PHCs"
-          value={activePhcs.length}
+          value={summary.active_phc_count}
           description="Operational demo layer"
         />
 
         <StatCard
           label="Active Alerts"
-          value={alerts.length}
+          value={summary.active_alert_count}
           description="Inventory threshold alerts"
         />
 
         <StatCard
           label="Critical"
-          value={criticalAlerts.length}
+          value={summary.critical_alert_count}
           description="Immediate attention"
           danger
         />
@@ -143,7 +126,7 @@ export default function Dashboard() {
               </div>
             )}
 
-            {criticalAlerts.slice(0, 8).map(
+            {criticalAlerts.map(
               (alert, index) => (
                 <div
                   key={`${alert.phc_id}-${alert.medicine_id}-${index}`}
@@ -218,7 +201,7 @@ export default function Dashboard() {
           </p>
 
           <p className="mt-2 text-2xl font-bold text-amber-700">
-            {warningAlerts.length}
+            {summary.warning_alert_count}
           </p>
 
           <p className="mt-1 text-sm text-amber-800/70">

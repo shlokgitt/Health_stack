@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getSystemStatus } from "../services/api.js";
 
@@ -7,38 +7,65 @@ const navigation = [
   {
     name: "Dashboard",
     path: "/",
-    icon: "▦",
+    icon: "dashboard",
   },
   {
     name: "Map",
     path: "/map",
-    icon: "⌖",
+    icon: "map",
   },
   {
     name: "Inventory",
     path: "/inventory",
-    icon: "▤",
+    icon: "inventory",
   },
   {
     name: "Recommendations",
     path: "/recommendations",
-    icon: "↗",
+    icon: "recommendations",
   },
   {
-    name: "Expiry",
+    name: "Expiry risk",
     path: "/expiry",
-    icon: "◷",
+    icon: "expiry",
   },
   {
     name: "Procurement",
     path: "/procurement",
-    icon: "▣",
+    icon: "procurement",
   },
 ];
 
 export default function Layout() {
   const { user, logout } = useAuth();
+  const { pathname } = useLocation();
   const [systemStatus, setSystemStatus] = useState("checking");
+  const pillRef = useRef(null);
+  const navItemsRef = useRef([]);
+  const hasPositionedPill = useRef(false);
+  const activeIndex = Math.max(
+    navigation.findIndex((item) => item.path === pathname),
+    0
+  );
+
+  const movePillTo = (index, animate) => {
+    const item = navItemsRef.current[index];
+    const pill = pillRef.current;
+    if (!item || !pill) return;
+
+    if (!animate) {
+      const previousTransition = pill.style.transition;
+      pill.style.transition = "none";
+      pill.style.transform = `translateX(${item.offsetLeft}px)`;
+      pill.style.width = `${item.offsetWidth}px`;
+      void pill.offsetWidth;
+      pill.style.transition = previousTransition;
+      return;
+    }
+
+    pill.style.transform = `translateX(${item.offsetLeft}px)`;
+    pill.style.width = `${item.offsetWidth}px`;
+  };
 
   useEffect(() => {
     let active = true;
@@ -61,6 +88,17 @@ export default function Layout() {
     };
   }, []);
 
+  useLayoutEffect(() => {
+    movePillTo(activeIndex, hasPositionedPill.current);
+    hasPositionedPill.current = true;
+  }, [activeIndex]);
+
+  useEffect(() => {
+    const repositionPill = () => movePillTo(activeIndex, false);
+    window.addEventListener("resize", repositionPill);
+    return () => window.removeEventListener("resize", repositionPill);
+  }, [activeIndex]);
+
   const statusStyles = {
     checking: "bg-slate-100 text-slate-600",
     online: "bg-emerald-50 text-emerald-700",
@@ -74,19 +112,23 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
-          <div>
-            <h1 className="text-lg font-bold text-slate-900">
-              Health Help
-            </h1>
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-slate-50/90 backdrop-blur-xl">
+        <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+          <Link to="/" className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-sm font-semibold text-white shadow-apple">
+              H
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-base font-semibold tracking-tight text-slate-900">
+                Health Help
+              </span>
+              <span className="hidden text-xs text-slate-500 sm:block">
+                Medicine Supply Intelligence
+              </span>
+            </span>
+          </Link>
 
-            <p className="text-xs text-slate-500">
-              Medicine Supply Intelligence
-            </p>
-          </div>
-
-          <div className="flex items-center gap-4">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-4">
             <div
               role="status"
               aria-live="polite"
@@ -117,21 +159,23 @@ export default function Layout() {
             {!user && (
               <Link
                 to="/login"
-                className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-700"
+                className="rounded-full bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 sm:text-sm"
               >
                 Sign in
               </Link>
             )}
 
             {user && (
-              <div className="flex items-center gap-3 border-l pl-4 border-slate-200">
-                <div className="text-right hidden sm:block">
-                  <p className="text-sm font-semibold text-slate-800 uppercase">{user.phc_id}</p>
+              <div className="flex items-center gap-3 border-l border-slate-200 pl-3 sm:pl-4">
+                <div className="hidden text-right sm:block">
+                  <p className="text-sm font-semibold uppercase text-slate-800">
+                    {user.phc_id}
+                  </p>
                   <p className="text-xs text-slate-500">{user.role}</p>
                 </div>
                 <button
                   onClick={logout}
-                  className="rounded-md bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200 transition"
+                  className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-100 sm:text-sm"
                 >
                   Sign Out
                 </button>
@@ -139,40 +183,99 @@ export default function Layout() {
             )}
           </div>
         </div>
+
+        <div className="overflow-x-auto px-4 pb-3 sm:px-6 lg:px-8">
+          <nav
+            aria-label="Main navigation"
+            className="t-tabs mx-auto w-max"
+          >
+            <span
+            ref={pillRef}
+            className="t-tabs-pill"
+            aria-hidden="true"
+            />
+          {navigation.map((item, index) => (
+            <NavLink
+              key={item.path}
+            ref={(element) => {
+              navItemsRef.current[index] = element;
+            }}
+              to={item.path}
+              end={item.path === "/"}
+            className="t-tab group flex min-w-fit items-center gap-2.5 py-1.5 pl-1.5 pr-4 text-sm font-medium"
+            >
+            <span className="t-tab-icon flex h-8 w-8 items-center justify-center rounded-full bg-white/70 text-slate-600 transition">
+              <NavigationIcon name={item.icon} />
+              </span>
+
+              {item.name}
+            </NavLink>
+          ))}
+          </nav>
+        </div>
       </header>
 
-      <div className="mx-auto flex max-w-7xl flex-col md:flex-row">
-        <aside className="w-full border-b border-slate-200 bg-white md:min-h-[calc(100vh-73px)] md:w-60 md:border-b-0 md:border-r">
-          <nav className="flex gap-1 overflow-x-auto p-3 md:flex-col md:p-4">
-            {navigation.map((item) => (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                end={item.path === "/"}
-                className={({ isActive }) =>
-                  [
-                    "flex min-w-fit items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition",
-                    isActive
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-                  ].join(" ")
-                }
-              >
-                <span className="w-5 text-center text-base">
-                  {item.icon}
-                </span>
-
-                {item.name}
-              </NavLink>
-            ))}
-          </nav>
-
-        </aside>
-
-        <main className="min-w-0 flex-1">
-          <Outlet />
-        </main>
-      </div>
+      <main className="mx-auto min-w-0 max-w-7xl">
+        <Outlet />
+      </main>
     </div>
+  );
+}
+
+function NavigationIcon({ name }) {
+  const iconPaths = {
+    dashboard: (
+      <>
+        <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+        <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+        <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+        <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+      </>
+    ),
+    map: (
+      <>
+        <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+        <circle cx="12" cy="10" r="2.5" />
+      </>
+    ),
+    inventory: (
+      <>
+        <path d="m4 7 8-4 8 4v10l-8 4-8-4V7Z" />
+        <path d="m4.5 7.3 7.5 3.8 7.5-3.8M12 11.1V21" />
+      </>
+    ),
+    recommendations: (
+      <>
+        <path d="m4 17 6-6 4 4 6.5-7.5" />
+        <path d="M15 7.5h5.5V13" />
+      </>
+    ),
+    expiry: (
+      <>
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M12 7v5l3.5 2" />
+      </>
+    ),
+    procurement: (
+      <>
+        <rect x="5" y="4.5" width="14" height="17" rx="2" />
+        <path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3" />
+      </>
+    ),
+  };
+
+  return (
+    <svg
+      aria-hidden="true"
+      className="h-4 w-4"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {iconPaths[name]}
+    </svg>
   );
 }

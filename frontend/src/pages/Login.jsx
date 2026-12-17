@@ -39,14 +39,26 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="w-full max-w-md space-y-8 rounded-xl bg-white p-10 shadow-lg">
-        <div>
-          <h2 className="mt-6 text-center text-3xl font-bold tracking-tight text-gray-900">
-            Health Help
-          </h2>
-          <p className="mt-2 text-center text-sm text-gray-600">
-            Sign in to access official tools
+    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 sm:px-6 lg:px-8">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-7 shadow-apple sm:p-10">
+        <div className="text-center">
+          <Link to="/" className="mx-auto flex w-fit items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-indigo-600 text-sm font-semibold text-white">
+              H
+            </span>
+            <span className="text-lg font-semibold tracking-tight text-slate-900">
+              Health Help
+            </span>
+          </Link>
+          <p className="mt-8 text-xs font-semibold uppercase tracking-wide text-indigo-700">
+            Official access
+          </p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-gray-900">
+            Sign in to continue
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-gray-600">
+            Use your authorized health official account to access operational
+            tools.
           </p>
         </div>
 
@@ -62,13 +74,13 @@ export default function Login() {
 
         <Link
           to="/"
-          className="block text-center text-sm font-medium text-indigo-600 hover:text-indigo-500"
+          className="mx-auto mt-5 block w-fit rounded-full px-4 py-2 text-sm font-medium text-indigo-600 transition hover:bg-indigo-50"
         >
-          Return to public demo
+          ← Return to public demo
         </Link>
 
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
-          <div className="space-y-4 rounded-md shadow-sm">
+        <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
+          <div className="space-y-4">
             <div>
               <label
                 htmlFor="username"
@@ -81,7 +93,7 @@ export default function Login() {
                 name="username"
                 type="text"
                 required
-                className="relative mt-1 block w-full appearance-none rounded-md border border-gray-300 px-3 py-2 text-gray-900 placeholder-gray-500 focus:z-10 focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 sm:text-sm"
+                className="mt-2 block w-full appearance-none border border-gray-300 bg-slate-50 px-5 py-3 text-gray-900 placeholder-gray-500 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-100 sm:text-sm"
                 placeholder="e.g. phc001"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -99,7 +111,7 @@ export default function Login() {
                 name="password"
                 type="password"
                 required
-                className="relative mt-1 block w-full appearance-none rounded-md border border-gray-300 px-3 py-2 text-gray-900 placeholder-gray-500 focus:z-10 focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 sm:text-sm"
+                className="mt-2 block w-full appearance-none border border-gray-300 bg-slate-50 px-5 py-3 text-gray-900 placeholder-gray-500 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-100 sm:text-sm"
                 placeholder="Password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -108,7 +120,7 @@ export default function Login() {
           </div>
 
           {error && (
-            <div className="text-sm text-red-600 bg-red-50 p-3 rounded-md">
+            <div className="rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-700">
               {error}
             </div>
           )}
@@ -117,7 +129,7 @@ export default function Login() {
             <button
               type="submit"
               disabled={isLoading}
-              className="group relative flex w-full justify-center rounded-md border border-transparent bg-indigo-600 py-2 px-4 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-70"
+              className="group relative flex w-full justify-center rounded-full border border-transparent bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-70"
             >
               {isLoading ? "Signing in..." : "Sign in"}
             </button>

@@ -2,7 +2,11 @@ import { pool } from "../models/db.js";
 import { addForecastDemand } from "./forecastClient.js";
 import { calculateStockoutRisk, toUiLevel } from "./risk.js";
 
-export async function loadInventoryWithRisk({ phcId, medicineId } = {}) {
+export async function loadInventoryWithRisk({
+  phcId,
+  medicineId,
+  includeForecast = true,
+} = {}) {
   const result = await pool.query(
     `
     WITH asof AS (
@@ -44,7 +48,12 @@ export async function loadInventoryWithRisk({ phcId, medicineId } = {}) {
     [phcId || null, medicineId || null]
   );
 
-  const forecasted = await addForecastDemand(result.rows);
+  const forecasted = includeForecast
+    ? await addForecastDemand(result.rows)
+    : result.rows.map((row) => ({
+        ...row,
+        avg_daily_consumption: Number(row.avg_30d) || 0,
+      }));
   return forecasted.map((row) => {
     const risk = calculateStockoutRisk({
       currentStock: row.current_stock,

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import axios from "axios";
 import { listExpiryRisks } from "../controllers/expiryController.js";
+import { getDashboardSummary } from "../controllers/dashboardController.js";
 
 import { login, getMe, logout } from "../controllers/authController.js";
 import { authenticate } from "../middleware/authMiddleware.js";
@@ -48,6 +49,8 @@ router.post("/auth/login", login);
 router.get("/auth/me", authenticate, getMe);
 
 router.post("/auth/logout", authenticate, logout);
+
+router.get("/dashboard/summary", authenticate, getDashboardSummary);
 
 
 /* =========================

@@ -20,6 +20,9 @@ export const getPhcs = (active = false) =>
     })
     .then((response) => response.data);
 
+export const getDashboardSummary = () =>
+  api.get("/dashboard/summary").then((response) => response.data);
+
 export const getPhc = (id) =>
   api.get(`/phcs/${id}`).then((response) => response.data);
 

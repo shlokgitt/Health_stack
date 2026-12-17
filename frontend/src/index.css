@@ -2,6 +2,28 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: light;
+  --apple-background: #f5f5f7;
+  --apple-surface: #ffffff;
+  --apple-mist: #e8e8ed;
+  --apple-charcoal: #1d1d1f;
+  --apple-primary: #810831;
+  --apple-tertiary: #5a122c;
+  --apple-secondary: #0066cc;
+
+  --t-tabs-duration: 250ms;
+  --t-tabs-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-tabs-distance: 0px;
+  --t-tabs-blur: 0px;
+  --t-tabs-scale: 1;
+  --t-tabs-text-muted: #424245;
+  --t-tabs-text-active: #810831;
+  --t-tabs-bar-bg: #e8e8ed;
+  --t-tabs-pill-bg: #ffffff;
+  --t-tabs-icon-active-bg: #f8eef2;
+}
+
 html {
   scroll-behavior: smooth;
 }
@@ -9,19 +31,138 @@ html {
 body {
   margin: 0;
   min-width: 320px;
-  background: #f8fafc;
+  background: var(--apple-background);
+  color: var(--apple-charcoal);
   font-family:
-    Inter,
-    ui-sans-serif,
-    system-ui,
+    "SF Pro Text",
+    "SF Pro Display",
+    "SF Pro Icons",
     -apple-system,
     BlinkMacSystemFont,
-    "Segoe UI",
+    "Helvetica Neue",
+    Helvetica,
+    Arial,
     sans-serif;
 }
 
 * {
   box-sizing: border-box;
+}
+
+h1,
+h2,
+h3 {
+  font-family:
+    "SF Pro Display",
+    "SF Pro Icons",
+    "Helvetica Neue",
+    Helvetica,
+    Arial,
+    sans-serif;
+}
+
+button,
+input,
+select {
+  border-radius: 9999px;
+  font-family: inherit;
+}
+
+button,
+a,
+input,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a {
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0, 0, 0.5, 1);
+}
+
+button.bg-slate-900,
+a.bg-slate-900 {
+  background-color: var(--apple-primary);
+}
+
+button.bg-slate-900:hover,
+a.bg-slate-900:hover {
+  background-color: var(--apple-tertiary);
+}
+
+.t-tabs {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9999px;
+  background: var(--t-tabs-bar-bg);
+}
+
+.t-tab {
+  position: relative;
+  z-index: 1;
+  appearance: none;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--t-tabs-text-muted);
+  cursor: pointer;
+  text-decoration: none;
+  transition: color var(--t-tabs-duration) var(--t-tabs-ease);
+}
+
+.t-tab:hover,
+.t-tab[aria-current="page"] {
+  color: var(--t-tabs-text-active);
+}
+
+.t-tab-icon {
+  transition:
+    color var(--t-tabs-duration) var(--t-tabs-ease),
+    background-color var(--t-tabs-duration) var(--t-tabs-ease);
+}
+
+.t-tab[aria-current="page"] .t-tab-icon {
+  background: var(--t-tabs-icon-active-bg);
+  color: var(--t-tabs-text-active);
+}
+
+.t-tabs-pill {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  z-index: 0;
+  width: 0;
+  height: 44px;
+  transform: translateX(0);
+  border-radius: 9999px;
+  background: var(--t-tabs-pill-bg);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
+  pointer-events: none;
+  transition:
+    transform var(--t-tabs-duration) var(--t-tabs-ease),
+    width var(--t-tabs-duration) var(--t-tabs-ease);
+  will-change: transform, width;
+}
+
+:focus-visible {
+  outline: 3px solid rgb(129 8 49 / 35%);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: rgb(129 8 49 / 18%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-tabs-pill,
+  .t-tab,
+  .t-tab-icon {
+    transition: none !important;
+  }
 }
 
 .leaflet-container {
@@ -31,7 +172,7 @@ body {
 }
 
 .leaflet-popup-content-wrapper {
-  border-radius: 10px;
+  border-radius: 18px;
 }
 
 .leaflet-popup-content {
