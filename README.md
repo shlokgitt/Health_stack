@@ -205,6 +205,14 @@ GROQ_MODEL=openai/gpt-oss-120b
 AI_SERVICE_URL=http://localhost:8000
 ```
 
+### Deploying with Vercel and Render
+
+The frontend and API are separate deployments. The repository includes a Render Blueprint (`render.yaml`) for the Node.js API.
+
+1. In Render, create a Blueprint from this repository and provide `DATABASE_URL` using the connection string for the existing PostgreSQL database. Keep this value in Render's environment settings; do not commit it.
+2. Deploy the `health-stack-api` service and confirm its `/api/health` URL returns `{"status":"ok"}`.
+3. In the Vercel frontend project's environment variables, set `VITE_API_URL` to the Render service URL ending in `/api` (for example, `https://health-stack-api.onrender.com/api`), then redeploy. Vite embeds this value at build time; `localhost:5000` is only for local development.
+
 ---
 
 ## API Overview
