@@ -1,4 +1,5 @@
 import { useAuth } from "../context/AuthContext";
+import AdminDashboard from "../pages/AdminDashboard.jsx";
 import Dashboard from "../pages/Dashboard.jsx";
 import DemoDashboard from "../pages/DemoDashboard.jsx";
 
@@ -13,5 +14,9 @@ export default function HomeDashboard() {
     );
   }
 
-  return user ? <Dashboard /> : <DemoDashboard />;
+  if (!user) return <DemoDashboard />;
+  if (["DISTRICT_ADMIN", "STATE_ADMIN"].includes(user.role)) {
+    return <AdminDashboard />;
+  }
+  return <Dashboard />;
 }

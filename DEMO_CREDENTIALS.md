@@ -18,6 +18,16 @@ These three active facilities in Allahabad, Uttar Pradesh have seeded shortage, 
 3. Open the request brief → **Approve**, **Offer partial** (with a note), or mark **Unable to fulfill** (with a reason).
 4. If you sent a partial offer, sign back in as `phc001`, accept with a reply, then sign in as `phc003` to confirm and apply stock.
 
+## Administrator Demo Accounts (District & State Control Tower)
+
+Use these accounts on the **Administrator** portal (`/login?role=admin`) to test jurisdiction-scoped KPIs, hotspot tables, transfer oversight, stalled-request escalation notes, and WhatsApp/n8n outbox retry:
+
+| Role | Jurisdiction | Username | Password |
+| --- | --- | --- | --- |
+| `STATE_ADMIN` | Uttar Pradesh | `admin_up` | `Admin@UP1` |
+| `STATE_ADMIN` | Rajasthan | `admin_rj` | `Admin@RJ1` |
+| `DISTRICT_ADMIN` | Allahabad, Uttar Pradesh | `admin_allahabad` | `Admin@ALD1` |
+
 ## All 24 Active PHC Demo Accounts
 
 Password pattern: **`Demo@<3-digit PHC number>`** (e.g., `PHC001` → `phc001` / `Demo@001`).

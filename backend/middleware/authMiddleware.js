@@ -18,7 +18,8 @@ export const authenticate = async (req, res, next) => {
     const result = await pool.query(
       `
       SELECT s.session_id, s.user_id, s.expires_at,
-             u.phc_id, u.username, u.role, u.is_active
+             u.phc_id, u.username, u.role, u.is_active,
+             u.assigned_state, u.assigned_district
       FROM user_session s
       JOIN app_user u ON s.user_id = u.user_id
       WHERE s.token_hash = $1
@@ -56,6 +57,8 @@ export const authenticate = async (req, res, next) => {
       phc_id: session.phc_id,
       username: session.username,
       role: session.role,
+      assigned_state: session.assigned_state || null,
+      assigned_district: session.assigned_district || null,
       session_id: session.session_id,
     };
 

@@ -11,8 +11,11 @@ export const login = async (req, res) => {
     }
 
     const result = await pool.query(
-      `SELECT user_id, phc_id, username, password_hash, role, is_active FROM app_user WHERE username = $1`,
-      [username.toLowerCase()]
+      `SELECT user_id, phc_id, username, password_hash, role, is_active,
+              assigned_state, assigned_district
+       FROM app_user
+       WHERE username = $1`,
+      [String(username).trim().toLowerCase()]
     );
 
     if (result.rows.length === 0) {
@@ -61,6 +64,8 @@ export const login = async (req, res) => {
         phc_id: user.phc_id,
         username: user.username,
         role: user.role,
+        assigned_state: user.assigned_state || null,
+        assigned_district: user.assigned_district || null,
       },
     });
   } catch (error) {

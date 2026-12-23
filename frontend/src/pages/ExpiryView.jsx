@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { getExpiryRisks } from "../services/api.js";
+import { downloadCsv } from "../utils/csv.js";
 
 const RISK_STYLES = {
   EXPIRED: "bg-red-100 text-red-800",
@@ -35,6 +36,7 @@ function StatCard({ label, value }) {
 export default function ExpiryView() {
   const [data, setData] = useState({ summary: null, batches: [] });
   const [riskFilter, setRiskFilter] = useState("AT_RISK");
+  const [districtFilter, setDistrictFilter] = useState("");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -58,6 +60,12 @@ export default function ExpiryView() {
     load();
   }, []);
 
+  const districts = useMemo(
+    () =>
+      [...new Set(data.batches.map((b) => b.district).filter(Boolean))].sort(),
+    [data.batches]
+  );
+
   const rows = useMemo(() => {
     const query = search.trim().toLowerCase();
     return data.batches.filter((b) => {
@@ -67,14 +75,39 @@ export default function ExpiryView() {
           : riskFilter === "AT_RISK"
           ? b.risk_level !== "OK"
           : b.risk_level === riskFilter;
+      const matchesDistrict = !districtFilter || b.district === districtFilter;
       const matchesSearch =
         !query ||
         b.phc_name?.toLowerCase().includes(query) ||
         b.medicine_name?.toLowerCase().includes(query) ||
-        b.batch_no?.toLowerCase().includes(query);
-      return matchesRisk && matchesSearch;
+        b.batch_no?.toLowerCase().includes(query) ||
+        b.district?.toLowerCase().includes(query);
+      return matchesRisk && matchesDistrict && matchesSearch;
     });
-  }, [data.batches, riskFilter, search]);
+  }, [data.batches, riskFilter, districtFilter, search]);
+
+  function exportCsv() {
+    downloadCsv(
+      `expiry-risk-${summary?.as_of_date || "latest"}.csv`,
+      [
+        { label: "PHC ID", key: "phc_id" },
+        { label: "PHC Name", key: "phc_name" },
+        { label: "District", key: "district" },
+        { label: "State", key: "state" },
+        { label: "Medicine", key: "medicine_name" },
+        { label: "Batch", key: "batch_no" },
+        { label: "Quantity", key: "quantity" },
+        { label: "Unit", key: "unit" },
+        { label: "Expiry Date", key: "expiry_date" },
+        { label: "Days To Expiry", key: "days_to_expiry" },
+        { label: "Daily Demand", key: "daily_demand" },
+        { label: "Projected Waste", key: "projected_waste" },
+        { label: "Risk Level", key: "risk_level" },
+        { label: "Action", key: "action" },
+      ],
+      rows
+    );
+  }
 
   const summary = data.summary;
 
@@ -102,13 +135,26 @@ export default function ExpiryView() {
         </div>
       )}
 
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search PHC, medicine or batch"
           className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm sm:max-w-xs"
         />
+        <select
+          value={districtFilter}
+          onChange={(e) => setDistrictFilter(e.target.value)}
+          aria-label="Filter expiry risk by district"
+          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+        >
+          <option value="">All districts</option>
+          {districts.map((district) => (
+            <option key={district} value={district}>
+              {district}
+            </option>
+          ))}
+        </select>
         <select
           value={riskFilter}
           onChange={(e) => setRiskFilter(e.target.value)}
@@ -121,6 +167,14 @@ export default function ExpiryView() {
           <option value="LOW">Low</option>
           <option value="ALL">All batches</option>
         </select>
+        <button
+          type="button"
+          disabled={rows.length === 0}
+          onClick={exportCsv}
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        >
+          Export CSV
+        </button>
       </div>
 
       {loading && <p className="mt-6 text-sm text-slate-500">Loading...</p>}

@@ -34,7 +34,7 @@ export async function listExpiryRisks(req, res) {
         WHERE c.date > asof.d - INTERVAL '30 days'
         GROUP BY c.phc_id, c.medicine_id
       )
-      SELECT b.phc_id, p.name AS phc_name,
+      SELECT b.phc_id, p.name AS phc_name, p.district, p.state,
              b.medicine_id, m.name AS medicine_name, m.unit,
              b.batch_no, b.quantity,
              b.expiry_date::text AS expiry_date,
@@ -70,6 +70,8 @@ export async function listExpiryRisks(req, res) {
         rows.push({
           phc_id: b.phc_id,
           phc_name: b.phc_name,
+          district: b.district,
+          state: b.state,
           medicine_id: b.medicine_id,
           medicine_name: b.medicine_name,
           unit: b.unit,

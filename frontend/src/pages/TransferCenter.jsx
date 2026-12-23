@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import AdminTransferOversight from "./AdminTransferOversight.jsx";
 import {
   acceptPartialOffer,
   addTransferComment,
@@ -48,6 +49,13 @@ function localDateTime(hoursFromNow = 2) {
 
 export default function TransferCenter() {
   const { user } = useAuth();
+  if (["DISTRICT_ADMIN", "STATE_ADMIN"].includes(user?.role)) {
+    return <AdminTransferOversight />;
+  }
+  return <PhcTransferCenter user={user} />;
+}
+
+function PhcTransferCenter({ user }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [inbox, setInbox] = useState([]);
   const [outbox, setOutbox] = useState([]);

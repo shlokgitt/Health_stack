@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import SiteFooter from "../components/SiteFooter.jsx";
@@ -118,12 +118,8 @@ export default function Login() {
     roleParam === "admin" || roleParam === "phc" ? roleParam : null;
   const nextPath = searchParams.get("next");
 
-  const [username, setUsername] = useState(
-    location.state?.prefill?.username || ""
-  );
-  const [password, setPassword] = useState(
-    location.state?.prefill?.password || ""
-  );
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const { login } = useAuth();
@@ -141,13 +137,6 @@ export default function Login() {
     : targetNext
       ? `&next=${encodeURIComponent(targetNext)}`
       : "";
-
-  useEffect(() => {
-    if (location.state?.prefill) {
-      setUsername(location.state.prefill.username || "");
-      setPassword(location.state.prefill.password || "");
-    }
-  }, [location.state?.prefill]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -191,7 +180,7 @@ export default function Login() {
         ? {
             badge: "PHC Admin Portal",
             badgeClass: "bg-pink-50 text-pink-700 border-pink-200",
-            placeholder: "PHC username (e.g. phc001)",
+            placeholder: "PHC username",
             icon: <PhcAdminIcon className="h-14 w-14" />,
           }
         : null;
@@ -300,7 +289,7 @@ export default function Login() {
                   required
                   autoComplete="username"
                   className="block w-full rounded-[4px] border border-[#DBDBDB] bg-[#FAFAFA] px-3 py-2.5 text-xs text-slate-900 placeholder-slate-500 outline-none transition focus:border-slate-400 focus:bg-white sm:text-sm"
-                  placeholder={roleConfig?.placeholder || "Username (e.g. phc001)"}
+                  placeholder={roleConfig?.placeholder || "Username"}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                 />
@@ -358,13 +347,6 @@ export default function Login() {
               >
                 Credentials file in repo ↗
               </a>
-              <Link
-                to="/demo-credentials"
-                state={returnTo ? { from: returnTo } : undefined}
-                className="text-xs font-medium text-[#00376B] transition hover:underline"
-              >
-                View all 24 demo PHC credentials
-              </Link>
               {activeRole && (
                 <Link
                   to="/login"

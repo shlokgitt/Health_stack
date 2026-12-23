@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { getSystemStatus, getTransferNotifications } from "../services/api.js";
+import {
+  getAdminOverview,
+  getSystemStatus,
+  getTransferNotifications,
+} from "../services/api.js";
 import SiteFooter from "./SiteFooter.jsx";
 
 const navigation = [
@@ -93,7 +97,7 @@ export default function Layout() {
   }, []);
 
   useEffect(() => {
-    if (user?.role !== "PHC") {
+    if (!user) {
       setTransferActionCount(0);
       return;
     }
@@ -101,8 +105,15 @@ export default function Layout() {
     let active = true;
     const loadNotifications = async () => {
       try {
-        const data = await getTransferNotifications();
-        if (active) setTransferActionCount(Number(data.action_count) || 0);
+        if (user.role === "PHC") {
+          const data = await getTransferNotifications();
+          if (active) setTransferActionCount(Number(data.action_count) || 0);
+        } else if (["DISTRICT_ADMIN", "STATE_ADMIN"].includes(user.role)) {
+          const data = await getAdminOverview();
+          if (active) setTransferActionCount(Number(data.kpis?.attention_count) || 0);
+        } else if (active) {
+          setTransferActionCount(0);
+        }
       } catch {
         if (active) setTransferActionCount(0);
       }
@@ -197,7 +208,13 @@ export default function Layout() {
                   <p className="text-sm font-semibold uppercase text-slate-800">
                     {user.phc_id || user.username}
                   </p>
-                  <p className="text-xs text-slate-500">{user.role}</p>
+                  <p className="text-xs text-slate-500">
+                    {user.assigned_district
+                      ? `${user.assigned_district} Admin`
+                      : user.assigned_state
+                        ? `${user.assigned_state} Admin`
+                        : user.role}
+                  </p>
                 </div>
                 <button
                   onClick={logout}

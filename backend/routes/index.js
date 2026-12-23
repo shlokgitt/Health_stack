@@ -12,6 +12,14 @@ import {
   getInventoryOverview,
 } from "../controllers/inventoryController.js";
 import { listAlerts } from "../controllers/alertController.js";
+import {
+  addAdminTransferComment,
+  getAdminOverview,
+  getAdminTransferDetail,
+  listAdminOutbox,
+  listAdminTransfers,
+  retryAdminOutbox,
+} from "../controllers/adminController.js";
 import { getPublicMap } from "../controllers/publicMapController.js";
 import { listProcurement } from "../controllers/procurementController.js";
 import {
@@ -72,6 +80,17 @@ router.get("/auth/me", authenticate, getMe);
 router.post("/auth/logout", authenticate, logout);
 
 router.get("/dashboard/summary", authenticate, getDashboardSummary);
+
+router.get("/admin/overview", authenticate, getAdminOverview);
+router.get("/admin/transfers", authenticate, listAdminTransfers);
+router.get("/admin/transfers/:transferId", authenticate, getAdminTransferDetail);
+router.post(
+  "/admin/transfers/:transferId/comment",
+  authenticate,
+  addAdminTransferComment
+);
+router.get("/admin/outbox", authenticate, listAdminOutbox);
+router.post("/admin/outbox/:outboxId/retry", authenticate, retryAdminOutbox);
 
 router.get("/public/map", getPublicMap);
 

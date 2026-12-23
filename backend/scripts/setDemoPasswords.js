@@ -56,8 +56,62 @@ async function main() {
       updatedCount += 1;
     }
 
+    const demoAdmins = [
+      {
+        username: "admin_up",
+        password: "Admin@UP1",
+        role: "STATE_ADMIN",
+        assignedState: "Uttar Pradesh",
+        assignedDistrict: null,
+      },
+      {
+        username: "admin_rj",
+        password: "Admin@RJ1",
+        role: "STATE_ADMIN",
+        assignedState: "Rajasthan",
+        assignedDistrict: null,
+      },
+      {
+        username: "admin_allahabad",
+        password: "Admin@ALD1",
+        role: "DISTRICT_ADMIN",
+        assignedState: "Uttar Pradesh",
+        assignedDistrict: "Allahabad",
+      },
+    ];
+
+    for (const admin of demoAdmins) {
+      const passwordHash = await bcrypt.hash(admin.password, 10);
+      await pool.query(
+        `
+        INSERT INTO app_user (
+          phc_id, username, password_hash, role, is_active,
+          assigned_state, assigned_district
+        )
+        VALUES (NULL, $1, $2, $3, TRUE, $4, $5)
+        ON CONFLICT (username) DO UPDATE
+        SET phc_id = NULL,
+            password_hash = EXCLUDED.password_hash,
+            role = EXCLUDED.role,
+            is_active = TRUE,
+            assigned_state = EXCLUDED.assigned_state,
+            assigned_district = EXCLUDED.assigned_district
+        `,
+        [
+          admin.username,
+          passwordHash,
+          admin.role,
+          admin.assignedState,
+          admin.assignedDistrict,
+        ]
+      );
+    }
+
     console.log(
       `Configured ${updatedCount} active PHC accounts with synthetic demo passwords (pattern: Demo@<3-digit PHC number>, e.g. phc001 / Demo@001).`
+    );
+    console.log(
+      `Configured ${demoAdmins.length} synthetic administrator demo accounts (admin_up, admin_rj, admin_allahabad).`
     );
     console.log("See DEMO_CREDENTIALS.md in the repository root for the full list.");
   } catch (error) {

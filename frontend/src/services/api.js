@@ -26,6 +26,33 @@ export const getPublicMap = () =>
 export const getDashboardSummary = () =>
   api.get("/dashboard/summary").then((response) => response.data);
 
+export const getAdminOverview = () =>
+  api.get("/admin/overview").then((response) => response.data);
+
+export const getAdminTransfers = ({ status = "", attention = "" } = {}) =>
+  api
+    .get("/admin/transfers", {
+      params: {
+        ...(status ? { status } : {}),
+        ...(attention ? { attention } : {}),
+      },
+    })
+    .then((response) => response.data);
+
+export const getAdminTransferDetail = (transferId) =>
+  api.get(`/admin/transfers/${transferId}`).then((response) => response.data);
+
+export const addAdminTransferComment = (transferId, message) =>
+  api
+    .post(`/admin/transfers/${transferId}/comment`, { message })
+    .then((response) => response.data);
+
+export const getAdminOutbox = () =>
+  api.get("/admin/outbox").then((response) => response.data);
+
+export const retryAdminOutbox = (outboxId) =>
+  api.post(`/admin/outbox/${outboxId}/retry`).then((response) => response.data);
+
 export const getPhc = (id) =>
   api.get(`/phcs/${id}`).then((response) => response.data);
 

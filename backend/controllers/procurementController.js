@@ -76,6 +76,7 @@ export async function listProcurement(req, res) {
           phc_id: row.phc_id,
           phc_name: row.phc_name,
           district: row.district,
+          state: row.state,
           medicine_id: row.medicine_id,
           medicine_name: row.medicine_name,
           unit: row.unit,

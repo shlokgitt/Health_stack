@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getProcurement } from "../services/api.js";
+import { downloadCsv } from "../utils/csv.js";
 
 const RISK_STYLES = {
   CRITICAL: "bg-red-100 text-red-800",
@@ -15,12 +16,57 @@ export default function ProcurementView() {
     total_order_units: 0,
     procurement: [],
   });
+  const [districtFilter, setDistrictFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     loadProcurement();
   }, []);
+
+  const districts = useMemo(
+    () =>
+      [...new Set(data.procurement.map((row) => row.district).filter(Boolean))].sort(),
+    [data.procurement]
+  );
+
+  const visibleRows = useMemo(
+    () =>
+      districtFilter
+        ? data.procurement.filter((row) => row.district === districtFilter)
+        : data.procurement,
+    [data.procurement, districtFilter]
+  );
+
+  const visibleTotalUnits = useMemo(
+    () => visibleRows.reduce((sum, row) => sum + Number(row.order_quantity || 0), 0),
+    [visibleRows]
+  );
+
+  function exportCsv() {
+    downloadCsv(
+      `procurement-plan-${data.as_of_date || "latest"}.csv`,
+      [
+        { label: "PHC ID", key: "phc_id" },
+        { label: "PHC Name", key: "phc_name" },
+        { label: "District", key: "district" },
+        { label: "State", key: "state" },
+        { label: "Medicine ID", key: "medicine_id" },
+        { label: "Medicine", key: "medicine_name" },
+        { label: "Unit", key: "unit" },
+        { label: "Urgency", key: "risk_level" },
+        { label: "Current Stock", key: "current_stock" },
+        { label: "Safety Stock", key: "safety_stock" },
+        { label: "Daily Demand", key: "avg_daily_consumption" },
+        { label: "Lead Time Days", key: "lead_time_days" },
+        { label: "Inbound Approved", key: "incoming_approved_qty" },
+        { label: "Redistribution Covered", key: "redistribution_covered_qty" },
+        { label: "Order Qty", key: "order_quantity" },
+        { label: "Expected Arrival", key: "expected_arrival_date" },
+      ],
+      visibleRows
+    );
+  }
 
   async function loadProcurement() {
     try {
@@ -56,17 +102,40 @@ export default function ProcurementView() {
             {data.as_of_date && ` Data as of ${data.as_of_date}.`}
           </p>
         </div>
-        <button
-          onClick={loadProcurement}
-          className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
-        >
-          Refresh plan
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <select
+            value={districtFilter}
+            onChange={(e) => setDistrictFilter(e.target.value)}
+            aria-label="Filter procurement by district"
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"
+          >
+            <option value="">All districts</option>
+            {districts.map((district) => (
+              <option key={district} value={district}>
+                {district}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={visibleRows.length === 0}
+            onClick={exportCsv}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            Export CSV
+          </button>
+          <button
+            onClick={loadProcurement}
+            className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
+          >
+            Refresh plan
+          </button>
+        </div>
       </div>
 
       <div className="mb-6 grid grid-cols-2 gap-3">
-        <Stat label="Medicines to order" value={data.count} />
-        <Stat label="Total units to order" value={data.total_order_units} />
+        <Stat label="Medicines to order" value={visibleRows.length} />
+        <Stat label="Total units to order" value={visibleTotalUnits} />
       </div>
 
       {loading && <p className="text-sm text-slate-500">Loading plan...</p>}
@@ -89,14 +158,14 @@ export default function ProcurementView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {data.procurement.length === 0 && (
+              {visibleRows.length === 0 && (
                 <tr>
                   <td colSpan={9} className="px-4 py-10 text-center text-slate-500">
                     No orders are currently required.
                   </td>
                 </tr>
               )}
-              {data.procurement.map((row) => (
+              {visibleRows.map((row) => (
                 <tr key={`${row.phc_id}-${row.medicine_id}`} className="align-top">
                   <td className="px-4 py-3">
                     <p className="font-medium text-slate-900">{row.phc_name}</p>
