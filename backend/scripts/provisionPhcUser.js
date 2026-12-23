@@ -35,7 +35,7 @@ async function main() {
         12
       );
 
-      await pool.query(
+      const insertedUser = await pool.query(
         `
         INSERT INTO app_user (
           phc_id,
@@ -44,11 +44,8 @@ async function main() {
           role
         )
         VALUES ($1, $2, $3, 'PHC')
-        ON CONFLICT (username)
-        DO UPDATE SET
-          phc_id = EXCLUDED.phc_id,
-          password_hash = EXCLUDED.password_hash,
-          is_active = TRUE
+        ON CONFLICT (username) DO NOTHING
+        RETURNING user_id
         `,
         [
           phc.phc_id,
@@ -57,31 +54,61 @@ async function main() {
         ]
       );
 
-      credentials.push({
-        phcId: phc.phc_id,
-        name: phc.name,
-        username,
-        password,
-      });
+      if (insertedUser.rows.length > 0) {
+        credentials.push({
+          phcId: phc.phc_id,
+          name: phc.name,
+          username,
+          password,
+        });
+      } else {
+        await pool.query(
+          `
+          UPDATE app_user
+          SET phc_id = $1, is_active = TRUE
+          WHERE username = $2
+          `,
+          [phc.phc_id, username]
+        );
+      }
     }
 
-    const markdown = [
-      "# PHC Login Credentials",
-      "",
-      "> Generated locally by `backend/scripts/provisionPhcUser.js`. Treat this file as sensitive and do not commit or share it.",
-      "",
-      "| PHC ID | PHC name | Username | Password |",
-      "| --- | --- | --- | --- |",
-      ...credentials.map(
+    if (credentials.length > 0) {
+      const credentialsPath = new URL("../PHC_CREDENTIALS.md", import.meta.url);
+      const rows = credentials.map(
         ({ phcId, name, username, password }) =>
           `| ${phcId} | ${name.replace(/\|/g, "\\|")} | \`${username}\` | \`${password}\` |`
-      ),
-      "",
-    ].join("\n");
+      );
+      let existingCredentials;
 
-    await fs.writeFile("PHC_CREDENTIALS.md", markdown, "utf8");
-    console.log(`Provisioned ${credentials.length} PHC accounts.`);
-    console.log("Credentials written to backend/PHC_CREDENTIALS.md");
+      try {
+        existingCredentials = await fs.readFile(credentialsPath, "utf8");
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+
+      if (existingCredentials) {
+        await fs.appendFile(credentialsPath, `${rows.join("\n")}\n`, "utf8");
+      } else {
+        const markdown = [
+          "# PHC Login Credentials",
+          "",
+          "> Generated locally by `backend/scripts/provisionPhcUser.js`. Treat this file as sensitive and do not commit or share it.",
+          "",
+          "| PHC ID | PHC name | Username | Password |",
+          "| --- | --- | --- | --- |",
+          ...rows,
+          "",
+        ].join("\n");
+
+        await fs.writeFile(credentialsPath, markdown, "utf8");
+      }
+
+      console.log(`Provisioned ${credentials.length} new PHC accounts.`);
+      console.log("Credentials written to backend/PHC_CREDENTIALS.md");
+    } else {
+      console.log("No new accounts were created; existing passwords were preserved.");
+    }
   } catch (error) {
     console.error(
       "Provisioning failed:",

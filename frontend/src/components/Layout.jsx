@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { getSystemStatus } from "../services/api.js";
+import { getSystemStatus, getTransferNotifications } from "../services/api.js";
 import SiteFooter from "./SiteFooter.jsx";
 
 const navigation = [
@@ -35,12 +35,18 @@ const navigation = [
     path: "/procurement",
     icon: "procurement",
   },
+  {
+    name: "Transfers",
+    path: "/transfers",
+    icon: "transfers",
+  },
 ];
 
 export default function Layout() {
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
   const [systemStatus, setSystemStatus] = useState("checking");
+  const [transferActionCount, setTransferActionCount] = useState(0);
   const pillRef = useRef(null);
   const navItemsRef = useRef([]);
   const hasPositionedPill = useRef(false);
@@ -86,10 +92,34 @@ export default function Layout() {
     };
   }, []);
 
+  useEffect(() => {
+    if (user?.role !== "PHC") {
+      setTransferActionCount(0);
+      return;
+    }
+
+    let active = true;
+    const loadNotifications = async () => {
+      try {
+        const data = await getTransferNotifications();
+        if (active) setTransferActionCount(Number(data.action_count) || 0);
+      } catch {
+        if (active) setTransferActionCount(0);
+      }
+    };
+
+    loadNotifications();
+    const intervalId = window.setInterval(loadNotifications, 30000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [user, pathname]);
+
   useLayoutEffect(() => {
     movePillTo(activeIndex, hasPositionedPill.current);
     hasPositionedPill.current = true;
-  }, [activeIndex]);
+  }, [activeIndex, transferActionCount]);
 
   useEffect(() => {
     const repositionPill = () => movePillTo(activeIndex, false);
@@ -165,7 +195,7 @@ export default function Layout() {
               <div className="flex items-center gap-3 border-l border-slate-200 pl-3 sm:pl-4">
                 <div className="hidden text-right sm:block">
                   <p className="text-sm font-semibold uppercase text-slate-800">
-                    {user.phc_id}
+                    {user.phc_id || user.username}
                   </p>
                   <p className="text-xs text-slate-500">{user.role}</p>
                 </div>
@@ -205,6 +235,14 @@ export default function Layout() {
               </span>
 
               {item.name}
+              {item.path === "/transfers" && transferActionCount > 0 && (
+                <span
+                  aria-label={`${transferActionCount} transfer actions needed`}
+                  className="ml-1 inline-flex min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white"
+                >
+                  {transferActionCount > 99 ? "99+" : transferActionCount}
+                </span>
+              )}
             </NavLink>
           ))}
           </nav>
@@ -257,6 +295,12 @@ function NavigationIcon({ name }) {
       <>
         <rect x="5" y="4.5" width="14" height="17" rx="2" />
         <path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3" />
+      </>
+    ),
+    transfers: (
+      <>
+        <path d="M4 7h12l-3-3M20 17H8l3 3" />
+        <path d="M16 7l3 3-3 3M8 17l-3-3 3-3" />
       </>
     ),
   };

@@ -22,11 +22,17 @@ export async function listProcurement(req, res) {
                  WHERE status = 'approved'
                    AND inventory_applied_at IS NULL
                ), 0)::int AS incoming_approved_qty,
-               COALESCE(SUM(quantity) FILTER (
-                 WHERE status = 'proposed'
+               COALESCE(SUM(
+                 CASE
+                   WHEN status IN ('partial_offered', 'requester_accepted')
+                     THEN COALESCE(offered_quantity, quantity)
+                   ELSE quantity
+                 END
+               ) FILTER (
+                 WHERE status IN ('proposed', 'partial_offered', 'requester_accepted')
                ), 0)::int AS redistribution_covered_qty
         FROM transfer
-        WHERE status IN ('approved', 'proposed')
+        WHERE status IN ('approved', 'proposed', 'partial_offered', 'requester_accepted')
         GROUP BY destination_phc, medicine_id
       `),
     ]);

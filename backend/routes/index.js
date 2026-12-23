@@ -21,6 +21,26 @@ import {
   rejectTransfer,
 } from "../controllers/transferController.js";
 import {
+  acceptPartialOffer,
+  addTransferComment,
+  assignTransferDelivery,
+  cancelTransferRequest,
+  createSurplusOffer,
+  createTransferRequest,
+  declinePartialOffer,
+  getTransferDetail,
+  listMySurplusBatches,
+  listSurplusOffers,
+  listTransferInbox,
+  listTransferNotifications,
+  listTransferOutbox,
+  markUnableToFulfill,
+  offerPartialTransfer,
+  receiveN8nDeliveryStatus,
+  updateDeliveryStatus,
+  withdrawSurplusOffer,
+} from "../controllers/transferCollaborationController.js";
+import {
   listRecommendations,
 } from "../controllers/recommendationController.js";
 import { getPatientVisits } from "../controllers/patientController.js";
@@ -69,7 +89,7 @@ router.get("/phcs/:id", authenticate, getPhc);
    PATIENTS ROUTE
 ========================= */
 
-router.get("/patients/:phcId", getPatientVisits);
+router.get("/patients/:phcId", authenticate, getPatientVisits);
 
 
 /* =========================
@@ -92,7 +112,7 @@ router.get("/alerts", authenticate, listAlerts);
    AI FORECAST
 ========================= */
 
-router.get("/forecasts/:phcId", async (req, res) => {
+router.get("/forecasts/:phcId", authenticate, async (req, res) => {
   try {
     const response = await axios.get(
       `${AI_SERVICE_URL}/forecasts/${req.params.phcId}`,
@@ -303,6 +323,63 @@ router.get("/procurement", authenticate, listProcurement);
    TRANSFER WORKFLOW
 ========================= */
 
+router.get("/transfers/notifications", authenticate, listTransferNotifications);
+router.get("/transfers/inbox", authenticate, listTransferInbox);
+router.get("/transfers/outbox", authenticate, listTransferOutbox);
+router.get("/transfers/surplus/mine", authenticate, listMySurplusBatches);
+router.get("/transfers/surplus", authenticate, listSurplusOffers);
+router.post("/transfers/surplus", authenticate, createSurplusOffer);
+router.delete(
+  "/transfers/surplus/:offerId",
+  authenticate,
+  withdrawSurplusOffer
+);
+router.post("/transfers/requests", authenticate, createTransferRequest);
+router.get("/transfers/:transferId", authenticate, getTransferDetail);
+router.post(
+  "/transfers/:transferId/offers",
+  authenticate,
+  offerPartialTransfer
+);
+router.post(
+  "/transfers/:transferId/accept-offer",
+  authenticate,
+  acceptPartialOffer
+);
+router.post(
+  "/transfers/:transferId/decline-offer",
+  authenticate,
+  declinePartialOffer
+);
+router.post(
+  "/transfers/:transferId/unable-to-fulfill",
+  authenticate,
+  markUnableToFulfill
+);
+router.post(
+  "/transfers/:transferId/cancel",
+  authenticate,
+  cancelTransferRequest
+);
+router.post(
+  "/transfers/:transferId/comments",
+  authenticate,
+  addTransferComment
+);
+router.post(
+  "/transfers/:transferId/delivery",
+  authenticate,
+  assignTransferDelivery
+);
+router.patch(
+  "/transfers/:transferId/delivery",
+  authenticate,
+  updateDeliveryStatus
+);
+router.post(
+  "/integrations/n8n/delivery-status",
+  receiveN8nDeliveryStatus
+);
 router.get("/transfers", authenticate, listTransfers);
 router.post("/transfers", authenticate, createTransferProposal);
 router.post("/transfers/:transferId/approve", authenticate, approveTransfer);

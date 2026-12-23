@@ -83,12 +83,79 @@ export const approveTransfer = (transferId) =>
     .post(`/transfers/${transferId}/approve`)
     .then((response) => response.data);
 
-export const rejectTransfer = (transferId) =>
+export const rejectTransfer = (transferId, reason) =>
   api
-    .post(`/transfers/${transferId}/reject`)
+    .post(`/transfers/${transferId}/reject`, { reason })
     .then((response) => response.data);
 
-    export const getExpiryRisks = ({
+export const getTransferNotifications = () =>
+  api.get("/transfers/notifications").then((response) => response.data);
+
+export const getTransferInbox = () =>
+  api.get("/transfers/inbox").then((response) => response.data);
+
+export const getTransferOutbox = () =>
+  api.get("/transfers/outbox").then((response) => response.data);
+
+export const getTransferDetail = (transferId) =>
+  api.get(`/transfers/${transferId}`).then((response) => response.data);
+
+export const createTransferRequest = (request) =>
+  api.post("/transfers/requests", request).then((response) => response.data);
+
+export const offerPartialTransfer = (transferId, payload) =>
+  api.post(`/transfers/${transferId}/offers`, payload).then((response) => response.data);
+
+export const acceptPartialOffer = (transferId, message = "") =>
+  api
+    .post(`/transfers/${transferId}/accept-offer`, message ? { message } : {})
+    .then((response) => response.data);
+
+export const declinePartialOffer = (transferId, message = "") =>
+  api
+    .post(`/transfers/${transferId}/decline-offer`, message ? { message } : {})
+    .then((response) => response.data);
+
+export const markUnableToFulfill = (transferId, reason) =>
+  api
+    .post(`/transfers/${transferId}/unable-to-fulfill`, { reason })
+    .then((response) => response.data);
+
+export const cancelTransferRequest = (transferId) =>
+  api.post(`/transfers/${transferId}/cancel`).then((response) => response.data);
+
+export const addTransferComment = (transferId, message) =>
+  api
+    .post(`/transfers/${transferId}/comments`, { message })
+    .then((response) => response.data);
+
+export const getSurplusOffers = (medicineId = "") =>
+  api
+    .get("/transfers/surplus", {
+      params: medicineId ? { medicine_id: medicineId } : {},
+    })
+    .then((response) => response.data);
+
+export const getMySurplusBatches = () =>
+  api.get("/transfers/surplus/mine").then((response) => response.data);
+
+export const createSurplusOffer = (offer) =>
+  api.post("/transfers/surplus", offer).then((response) => response.data);
+
+export const withdrawSurplusOffer = (offerId) =>
+  api.delete(`/transfers/surplus/${offerId}`).then((response) => response.data);
+
+export const assignTransferDelivery = (transferId, assignment) =>
+  api
+    .post(`/transfers/${transferId}/delivery`, assignment)
+    .then((response) => response.data);
+
+export const updateDeliveryStatus = (transferId, status, message = "") =>
+  api
+    .patch(`/transfers/${transferId}/delivery`, { status, message })
+    .then((response) => response.data);
+
+export const getExpiryRisks = ({
   phc_id = "",
   risk = "",
   at_risk_only = false,

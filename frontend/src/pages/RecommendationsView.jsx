@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import {
-  approveTransfer,
-  createTransferProposal,
+  createTransferRequest,
   getInventoryOverview,
   getRecommendations,
   getTransfers,
-  rejectTransfer,
 } from "../services/api.js";
 
 export default function RecommendationsView() {
+  const { user } = useAuth();
   const [recommendations, setRecommendations] = useState([]);
   const [medicines, setMedicines] = useState([]);
   const [medicineId, setMedicineId] = useState("");
@@ -69,32 +70,22 @@ export default function RecommendationsView() {
 
     try {
       setProcessing(key);
-      await createTransferProposal(recommendation);
+      if (user?.phc_id !== recommendation.destination_phc) {
+        throw new Error(
+          "The requesting PHC must be signed in to create this transfer request."
+        );
+      }
+      await createTransferRequest({
+        donor_phc: recommendation.source_phc,
+        medicine_id: recommendation.medicine_id,
+        quantity: recommendation.quantity,
+        message: `Request based on ${recommendation.risk_level.toLowerCase()} shortage recommendation`,
+      });
       await loadRecommendations(medicineId);
     } catch (err) {
       alert(
         err.response?.data?.error ||
           "Failed to create transfer proposal"
-      );
-    } finally {
-      setProcessing(null);
-    }
-  }
-
-  async function handleDecision(transfer, decision) {
-    const key = getRecommendationKey(transfer);
-    try {
-      setProcessing(key);
-      if (decision === "approve") {
-        await approveTransfer(transfer.transfer_id);
-      } else {
-        await rejectTransfer(transfer.transfer_id);
-      }
-      await loadRecommendations(medicineId);
-    } catch (err) {
-      alert(
-        err.response?.data?.error ||
-          `Failed to ${decision} transfer`
       );
     } finally {
       setProcessing(null);
@@ -195,9 +186,8 @@ export default function RecommendationsView() {
                 recommendation={recommendation}
                 transfer={transfer}
                 isProcessing={isProcessing}
+                canRequest={user?.phc_id === recommendation.destination_phc}
                 onPropose={() => handlePropose(recommendation)}
-                onApprove={() => handleDecision(transfer, "approve")}
-                onReject={() => handleDecision(transfer, "reject")}
               />
             );
           })}
@@ -211,10 +201,10 @@ function RecommendationCard({
   recommendation,
   transfer,
   isProcessing,
+  canRequest,
   onPropose,
-  onApprove,
-  onReject,
 }) {
+  const [explanationLang, setExplanationLang] = useState("en");
   const riskClass =
     recommendation.risk_level === "CRITICAL"
       ? "bg-red-50 text-red-700 ring-red-600/20"
@@ -326,13 +316,10 @@ function RecommendationCard({
 
             {recommendation.explanation?.hi && (
               <select
+                value={explanationLang}
+                aria-label="Explanation language"
                 className="rounded border-violet-200 bg-white px-2 py-1 text-xs text-violet-700 outline-none focus:ring-1 focus:ring-violet-500"
-                onChange={(e) => {
-                  const el = document.getElementById(`explanation-text-${recommendation.source_phc}-${recommendation.destination_phc}`);
-                  if (el) {
-                    el.innerText = recommendation.explanation[e.target.value] || recommendation.explanation.en;
-                  }
-                }}
+                onChange={(e) => setExplanationLang(e.target.value)}
               >
                 <option value="en">English</option>
                 <option value="hi">हिंदी</option>
@@ -340,32 +327,14 @@ function RecommendationCard({
             )}
           </div>
 
-          <p
-            id={`explanation-text-${recommendation.source_phc}-${recommendation.destination_phc}`}
-            className="mt-3 text-sm leading-6 text-violet-950/80"
-          >
-            {recommendation.explanation?.en || recommendation.explanation}
+          <p className="mt-3 text-sm leading-6 text-violet-950/80">
+            {recommendation.explanation?.[explanationLang] ||
+              recommendation.explanation?.en ||
+              recommendation.explanation}
           </p>
         </div>
 
-        {transfer?.status === "proposed" ? (
-          <div className="mt-5 grid grid-cols-2 gap-3">
-            <button
-              disabled={isProcessing}
-              onClick={onApprove}
-              className="rounded-lg bg-emerald-700 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
-            >
-              {isProcessing ? "Saving..." : "Approve Transfer"}
-            </button>
-            <button
-              disabled={isProcessing}
-              onClick={onReject}
-              className="rounded-lg border border-red-200 bg-white px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
-            >
-              Reject
-            </button>
-          </div>
-        ) : transfer ? (
+        {transfer ? (
           <div
             className={`mt-5 rounded-lg px-4 py-3 text-center text-sm font-semibold ${
               transfer.status === "approved"
@@ -374,15 +343,25 @@ function RecommendationCard({
             }`}
           >
             Transfer {transfer.status}
+            <Link
+              to="/transfers"
+              className="mt-2 block text-sm font-medium underline"
+            >
+              Open transfer center
+            </Link>
           </div>
-        ) : (
+        ) : canRequest ? (
           <button
             disabled={isProcessing}
             onClick={onPropose}
             className="mt-5 w-full rounded-lg bg-slate-900 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-wait disabled:opacity-60"
           >
-            {isProcessing ? "Submitting..." : "Propose Transfer"}
+            {isProcessing ? "Submitting..." : "Request this transfer"}
           </button>
+        ) : (
+          <p className="mt-5 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
+            Requests are created by the PHC shown as the destination.
+          </p>
         )}
       </div>
     </div>
@@ -466,6 +445,5 @@ function getTransferKey(transfer) {
     transfer.source_phc,
     transfer.destination_phc,
     transfer.medicine_id,
-    transfer.batch_no,
   ].join("-");
 }

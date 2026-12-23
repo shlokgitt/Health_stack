@@ -137,6 +137,7 @@ Health_stack/
 │   ├── expiry_migration.sql
 │   ├── lead_time_migration.sql
 │   ├── transfer_workflow_migration.sql
+│   ├── transfer_collaboration_migration.sql
 │   └── load_data.py
 └── README.md
 ```
@@ -167,6 +168,7 @@ node runSql.cjs ..\db\auth_migration.sql
 node runSql.cjs ..\db\expiry_migration.sql
 node runSql.cjs ..\db\lead_time_migration.sql
 node runSql.cjs ..\db\transfer_workflow_migration.sql
+node runSql.cjs ..\db\transfer_collaboration_migration.sql
 Set-Location ..
 
 # Load the synthetic data (set DATABASE_URL in db/.env)
@@ -232,7 +234,16 @@ GET  /api/transfers              # proposals and decisions
 POST /api/transfers              # create a proposed transfer
 POST /api/transfers/:id/approve  # approve and apply the transfer
 POST /api/transfers/:id/reject   # reject a proposal
+GET  /api/transfers/inbox        # incoming requests for the signed-in PHC
+GET  /api/transfers/outbox       # requests sent by the signed-in PHC
+POST /api/transfers/requests     # create a PHC-to-PHC request
+POST /api/transfers/:id/offers   # offer a partial quantity
+POST /api/transfers/:id/delivery # assign delivery and queue n8n notification
 ```
+
+### WhatsApp delivery notifications
+
+The backend only queues a notification after an approved transfer has a confirmed delivery assignment. To connect n8n, configure `N8N_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET`, and `N8N_CALLBACK_SECRET` in the backend deployment environment. The n8n workflow must authenticate the incoming Bearer secret, use an idempotency key, send a WhatsApp Business message using credentials stored in n8n, then call `/api/integrations/n8n/delivery-status` with the callback secret and `{ "transfer_id": 123, "notification_status": "sent", "provider_message_id": "..." }` (or `"failed"`). Provider credentials are not stored in this repository. No message is sent until the webhook and WhatsApp provider are configured.
 
 ---
 

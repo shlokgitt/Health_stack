@@ -15,8 +15,7 @@ function httpError(statusCode, message) {
 function canManageTransfer(user, sourcePhc, destinationPhc) {
   return (
     ["DISTRICT_ADMIN", "STATE_ADMIN"].includes(user?.role) ||
-    user?.phc_id === sourcePhc ||
-    user?.phc_id === destinationPhc
+    user?.phc_id === sourcePhc
   );
 }
 
@@ -92,7 +91,9 @@ export async function listTransfers(req, res) {
              t.destination_phc, dp.name AS destination_phc_name,
              t.medicine_id, m.name AS medicine_name, m.unit,
              t.batch_no, b.expiry_date::text AS expiry_date,
-             t.quantity, t.projected_waste_avoided, t.distance_km,
+             t.quantity, t.requested_quantity, t.offered_quantity,
+             t.offer_message, t.unable_reason,
+             t.projected_waste_avoided, t.distance_km,
              t.status, t.proposal_reason,
              t.explanation, t.created_at
       FROM transfer t
@@ -104,12 +105,22 @@ export async function listTransfers(req, res) {
         AND b.medicine_id = t.medicine_id
         AND b.batch_no = t.batch_no
       WHERE ($1::varchar IS NULL OR t.status = $1)
+        AND (
+          $2::varchar IS NULL
+          OR t.source_phc = $2
+          OR t.destination_phc = $2
+        )
       ORDER BY
         CASE t.status WHEN 'proposed' THEN 0 ELSE 1 END,
         t.created_at DESC
       LIMIT 200
       `,
-      [status || null]
+      [
+        status || null,
+        ["DISTRICT_ADMIN", "STATE_ADMIN"].includes(req.user?.role)
+          ? null
+          : req.user?.phc_id || null,
+      ]
     );
 
     res.json({ count: result.rows.length, transfers: result.rows });
@@ -153,7 +164,7 @@ export async function createTransferProposal(req, res) {
     }
     if (!canManageTransfer(req.user, source_phc, destination_phc)) {
       return res.status(403).json({
-        error: "Only staff at either PHC or a district/state administrator can propose this transfer",
+        error: "Only staff at the donor PHC or a district/state administrator can propose this transfer",
       });
     }
     if (
@@ -243,10 +254,10 @@ export async function createTransferProposal(req, res) {
       `
       INSERT INTO transfer (
         source_phc, destination_phc, medicine_id, batch_no, quantity,
-        projected_waste_avoided, distance_km, status, proposal_reason,
-        explanation
+        requested_quantity, projected_waste_avoided, distance_km, status,
+        proposal_reason, explanation, updated_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, 'proposed', $8, $9)
+      VALUES ($1, $2, $3, $4, $5, $5, $6, $7, 'proposed', $8, $9, NOW())
       RETURNING *
       `,
       [
@@ -288,8 +299,8 @@ export async function approveTransfer(req, res) {
     );
     const preliminary = preliminaryResult.rows[0];
     if (!preliminary) throw httpError(404, "Transfer proposal not found");
-    if (preliminary.status !== "proposed") {
-      throw httpError(409, "Only proposed transfers can be approved");
+    if (!["proposed", "requester_accepted"].includes(preliminary.status)) {
+      throw httpError(409, "Only open or mutually accepted transfers can be approved");
     }
     if (
       !canManageTransfer(
@@ -300,7 +311,7 @@ export async function approveTransfer(req, res) {
     ) {
       throw httpError(
         403,
-        "Only staff at either PHC or a district/state administrator can decide this transfer"
+        "Only staff at the donor PHC or a district/state administrator can decide this transfer"
       );
     }
     const planningRows = await loadInventoryWithRisk({
@@ -327,8 +338,8 @@ export async function approveTransfer(req, res) {
     );
     const transfer = transferResult.rows[0];
     if (!transfer) throw httpError(404, "Transfer proposal not found");
-    if (transfer.status !== "proposed") {
-      throw httpError(409, "Only proposed transfers can be approved");
+    if (!["proposed", "requester_accepted"].includes(transfer.status)) {
+      throw httpError(409, "Only open or mutually accepted transfers can be approved");
     }
     if (
       !canManageTransfer(
@@ -339,17 +350,18 @@ export async function approveTransfer(req, res) {
     ) {
       throw httpError(
         403,
-        "Only staff at either PHC or a district/state administrator can decide this transfer"
+        "Only staff at the donor PHC or a district/state administrator can decide this transfer"
       );
     }
     if (transfer.source_phc === transfer.destination_phc) {
       throw httpError(409, "Source and destination PHCs must be different");
     }
-    if (!Number.isSafeInteger(Number(transfer.quantity)) || Number(transfer.quantity) <= 0) {
+    const approvedQuantity =
+      transfer.status === "requester_accepted"
+        ? Number(transfer.offered_quantity)
+        : Number(transfer.requested_quantity || transfer.quantity);
+    if (!Number.isSafeInteger(approvedQuantity) || approvedQuantity <= 0) {
       throw httpError(409, "Transfer quantity is invalid");
-    }
-    if (!transfer.batch_no) {
-      throw httpError(409, "Transfer proposal has no donor batch; create a new proposal");
     }
 
     const asOfResult = await client.query(
@@ -384,7 +396,7 @@ export async function approveTransfer(req, res) {
     if (sourceStock == null || destinationStock == null) {
       throw httpError(409, "Inventory snapshots are missing for the as-of date");
     }
-    if (sourceStock < Number(transfer.quantity)) {
+    if (sourceStock < approvedQuantity) {
       throw httpError(409, "Donor inventory no longer has enough stock");
     }
 
@@ -404,53 +416,69 @@ export async function approveTransfer(req, res) {
       Number(sourcePlanningRow.avg_daily_consumption),
       asOfDate
     );
+    const donorFloorValue = donorFloor(sourcePlanningRow);
+    const donorSurplusValue = Math.max(sourceStock - donorFloorValue, 0);
+    const destNeedValue = destinationNeed(
+      destinationPlanningRow,
+      destinationStock
+    );
     const selectedPlan = findEarliestFeasibleBatch({
       batches,
-      donorSurplus: Math.max(
-        sourceStock - donorFloor(sourcePlanningRow),
-        0
-      ),
-      destinationNeed: destinationNeed(
-        destinationPlanningRow,
-        destinationStock
-      ),
+      donorSurplus: donorSurplusValue,
+      destinationNeed: destNeedValue,
       receiverDailyDemand: Number(
         destinationPlanningRow.avg_daily_consumption
       ),
     });
+    const unit = sourcePlanningRow.unit || "units";
+    if (!selectedPlan) {
+      throw httpError(
+        409,
+        `Cannot approve ${approvedQuantity} ${unit}: no safe surplus or eligible batch is available right now (your stock: ${sourceStock}, safety floor: ${donorFloorValue}, recipient need: ${destNeedValue}). Mark this request Unable to fulfill with a reason.`
+      );
+    }
     if (
-      !selectedPlan ||
-      selectedPlan.batch.batch_no !== transfer.batch_no ||
-      Number(transfer.quantity) > selectedPlan.plan.quantity
+      transfer.batch_no &&
+      selectedPlan.batch.batch_no !== transfer.batch_no
     ) {
       throw httpError(
         409,
-        "Inventory changed; the donor floor, recipient expiry capacity, or earliest-batch rule would be violated"
+        `Cannot approve from batch ${transfer.batch_no}: the earliest eligible batch is now ${selectedPlan.batch.batch_no} (expires ${selectedPlan.batch.expiry_date}).`
+      );
+    }
+    if (approvedQuantity > selectedPlan.plan.quantity) {
+      throw httpError(
+        409,
+        `Cannot approve ${approvedQuantity} ${unit}: you can safely transfer up to ${selectedPlan.plan.quantity} ${unit} right now (your stock: ${sourceStock}, safety floor: ${donorFloorValue}, recipient need: ${destNeedValue}, batch: ${selectedPlan.batch.batch_no}). Use Offer partial for up to ${selectedPlan.plan.quantity} ${unit}, or mark Unable to fulfill.`
       );
     }
     const wasteAvoided = Math.min(
-      Number(transfer.quantity),
+      approvedQuantity,
       Number(selectedPlan.batch.projected_waste)
     );
     const updatedReason = transferReason(selectedPlan.batch, {
-      quantity: Number(transfer.quantity),
+      quantity: approvedQuantity,
       projected_waste_avoided: wasteAvoided,
     });
 
     const receivedBatchNo = `T-${transfer.transfer_id}`;
-    await client.query(
+    const batchUpdate = await client.query(
       `
       UPDATE inventory_batch
       SET quantity = quantity - $1
       WHERE phc_id = $2 AND medicine_id = $3 AND batch_no = $4
+        AND quantity >= $1
       `,
       [
-        transfer.quantity,
+        approvedQuantity,
         transfer.source_phc,
         transfer.medicine_id,
-        transfer.batch_no,
+        selectedPlan.batch.batch_no,
       ]
     );
+    if (batchUpdate.rowCount !== 1) {
+      throw httpError(409, "Donor batch no longer has enough medicine");
+    }
     await client.query(
       `
       INSERT INTO inventory_batch (
@@ -462,7 +490,7 @@ export async function approveTransfer(req, res) {
         transfer.destination_phc,
         transfer.medicine_id,
         receivedBatchNo,
-        transfer.quantity,
+        approvedQuantity,
         asOfDate,
         selectedPlan.batch.expiry_date,
       ]
@@ -475,7 +503,7 @@ export async function approveTransfer(req, res) {
       WHERE phc_id = $2 AND medicine_id = $3 AND date = $4
       `,
       [
-        transfer.quantity,
+        approvedQuantity,
         transfer.source_phc,
         transfer.medicine_id,
         asOfDate,
@@ -488,7 +516,7 @@ export async function approveTransfer(req, res) {
       WHERE phc_id = $2 AND medicine_id = $3 AND date = $4
       `,
       [
-        transfer.quantity,
+        approvedQuantity,
         transfer.destination_phc,
         transfer.medicine_id,
         asOfDate,
@@ -502,14 +530,53 @@ export async function approveTransfer(req, res) {
       `
       UPDATE transfer
       SET status = 'approved',
+          quantity = $4,
+          batch_no = $5,
           inventory_applied_at = NOW(),
           projected_waste_avoided = $2,
-          proposal_reason = $3
+          proposal_reason = $3,
+          updated_at = NOW()
       WHERE transfer_id = $1
       RETURNING *
       `,
-      [transfer.transfer_id, wasteAvoided, updatedReason]
+      [
+        transfer.transfer_id,
+        wasteAvoided,
+        updatedReason,
+        approvedQuantity,
+        selectedPlan.batch.batch_no,
+      ]
     );
+    await client.query(
+      `
+      INSERT INTO transfer_event (
+        transfer_id, actor_user_id, actor_phc_id, event_type, quantity
+      )
+      VALUES ($1, $2, $3, 'approved', $4)
+      `,
+      [
+        transfer.transfer_id,
+        req.user?.user_id ?? null,
+        req.user?.phc_id ?? null,
+        approvedQuantity,
+      ]
+    );
+    if (transfer.surplus_offer_id) {
+      const offerUpdate = await client.query(
+        `
+        UPDATE phc_surplus_offer
+        SET remaining_quantity = remaining_quantity - $2,
+            status = CASE WHEN remaining_quantity - $2 = 0 THEN 'closed' ELSE status END,
+            updated_at = NOW()
+        WHERE offer_id = $1 AND status = 'active'
+          AND remaining_quantity >= $2
+        `,
+        [transfer.surplus_offer_id, approvedQuantity]
+      );
+      if (offerUpdate.rowCount !== 1) {
+        throw httpError(409, "The linked surplus offer no longer has enough quantity");
+      }
+    }
     await client.query("COMMIT");
     transactionOpen = false;
 
@@ -547,21 +614,42 @@ export async function rejectTransfer(req, res) {
     );
     const transfer = result.rows[0];
     if (!transfer) throw httpError(404, "Transfer proposal not found");
-    if (transfer.status !== "proposed") {
-      throw httpError(409, "Only proposed transfers can be rejected");
+    if (!["proposed", "partial_offered"].includes(transfer.status)) {
+      throw httpError(409, "Only open requests can be marked unable to fulfill");
     }
     if (!canManageTransfer(req.user, transfer.source_phc, transfer.destination_phc)) {
-      throw httpError(403, "Only staff at either PHC or a district/state administrator can decide this transfer");
+      throw httpError(403, "Only staff at the donor PHC or a district/state administrator can decide this transfer");
+    }
+    const reason =
+      typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+    if (!reason || reason.length > 1000) {
+      throw httpError(400, "A reason of 1–1000 characters is required");
     }
 
     const rejected = await client.query(
       `
       UPDATE transfer
-      SET status = 'rejected'
+      SET status = 'rejected',
+          unable_reason = $2,
+          updated_at = NOW()
       WHERE transfer_id = $1
       RETURNING *
       `,
-      [transfer.transfer_id]
+      [transfer.transfer_id, reason]
+    );
+    await client.query(
+      `
+      INSERT INTO transfer_event (
+        transfer_id, actor_user_id, actor_phc_id, event_type, message
+      )
+      VALUES ($1, $2, $3, 'unable_to_fulfill', $4)
+      `,
+      [
+        transfer.transfer_id,
+        req.user?.user_id ?? null,
+        req.user?.phc_id ?? null,
+        reason,
+      ]
     );
     await client.query("COMMIT");
     transactionOpen = false;

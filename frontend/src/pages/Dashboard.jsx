@@ -1,17 +1,41 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-
-import { getDashboardSummary } from "../services/api.js";
+import { useAuth } from "../context/AuthContext";
+import {
+  getDashboardSummary,
+  getTransferNotifications,
+} from "../services/api.js";
 
 export default function Dashboard() {
+  const { user } = useAuth();
   const [summary, setSummary] = useState(null);
+  const [notifications, setNotifications] = useState({
+    action_count: 0,
+    notifications: [],
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    getDashboardSummary()
-      .then(setSummary)
+    let active = true;
+    const requests = [getDashboardSummary()];
+    if (user?.role === "PHC") {
+      requests.push(
+        getTransferNotifications().catch(() => ({
+          action_count: 0,
+          notifications: [],
+        }))
+      );
+    }
+
+    Promise.all(requests)
+      .then(([summaryData, notificationData]) => {
+        if (!active) return;
+        setSummary(summaryData);
+        if (notificationData) setNotifications(notificationData);
+      })
       .catch((err) => {
+        if (!active) return;
         setError(
           err.response?.data?.error ||
             err.message ||
@@ -19,9 +43,13 @@ export default function Dashboard() {
         );
       })
       .finally(() => {
-        setLoading(false);
+        if (active) setLoading(false);
       });
-  }, []);
+
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   if (loading) {
     return (
@@ -96,6 +124,13 @@ export default function Dashboard() {
           danger
         />
       </div>
+
+      {user?.role === "PHC" && (
+        <MessagesCard
+          actionCount={notifications.action_count}
+          items={notifications.notifications}
+        />
+      )}
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -186,6 +221,12 @@ export default function Dashboard() {
             />
 
             <ActionLink
+              to="/transfers"
+              title="Open Transfer Center"
+              description="Request stock, review messages & approve"
+            />
+
+            <ActionLink
               to="/recommendations"
               title="View Recommendations"
               description="Find redistribution opportunities"
@@ -261,6 +302,110 @@ function StatCard({
         {description}
       </p>
     </div>
+  );
+}
+
+function MessagesCard({ actionCount, items }) {
+  const visible = items.slice(0, 6);
+
+  return (
+    <section className="mt-8 overflow-hidden rounded-2xl border border-indigo-200 bg-white shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-indigo-100 bg-indigo-50/60 px-5 py-4">
+        <div className="flex items-center gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+              Messages &amp; Transfer Requests
+              {actionCount > 0 && (
+                <span className="inline-flex min-w-[22px] items-center justify-center rounded-full bg-rose-600 px-2 py-0.5 text-xs font-bold text-white">
+                  {actionCount}
+                </span>
+              )}
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Click any message to open the full request brief, approve, offer a partial quantity, or reply.
+            </p>
+          </div>
+        </div>
+
+        <Link
+          to="/transfers"
+          className="text-xs font-semibold text-indigo-700 hover:text-indigo-900"
+        >
+          Open Transfer Center →
+        </Link>
+      </div>
+
+      <div className="divide-y divide-slate-100">
+        {visible.length === 0 && (
+          <div className="p-6 text-center text-sm text-slate-500">
+            No transfer messages yet. Request medicine or post surplus stock in the Transfer Center.
+          </div>
+        )}
+
+        {visible.map((item) => {
+          const isApproved = item.category === "approved";
+          const isAction = item.requires_action;
+          const badge =
+            item.role === "donor"
+              ? item.destination_phc
+              : item.source_phc;
+
+          return (
+            <Link
+              key={item.transfer_id}
+              to={`/transfers?transfer=${item.transfer_id}`}
+              className={`flex items-start gap-4 px-5 py-4 transition hover:bg-slate-50 ${
+                isAction
+                  ? "bg-indigo-50/30"
+                  : isApproved
+                    ? "bg-emerald-50/30"
+                    : ""
+              }`}
+            >
+              <span
+                className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                  isAction
+                    ? "bg-indigo-600 text-white"
+                    : isApproved
+                      ? "bg-emerald-600 text-white"
+                      : "bg-slate-200 text-slate-700"
+                }`}
+              >
+                {badge.replace("PHC", "P")}
+              </span>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    {isAction && (
+                      <span
+                        aria-label="Action needed"
+                        className="h-2 w-2 rounded-full bg-rose-500"
+                      />
+                    )}
+                    {item.headline}
+                  </p>
+                  <time className="shrink-0 text-xs text-slate-400">
+                    {new Date(item.latest_event_at || item.updated_at).toLocaleString()}
+                  </time>
+                </div>
+                <p className="mt-1 text-sm text-slate-600">{item.summary}</p>
+                {item.latest_event_message &&
+                  item.latest_event_type === "comment" && (
+                    <p className="mt-1 truncate text-xs text-slate-500">
+                      Latest comment: &ldquo;{item.latest_event_message}&rdquo;
+                    </p>
+                  )}
+              </div>
+
+              <span className="shrink-0 self-center text-xs font-semibold text-indigo-700">
+                Open →
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 

@@ -152,11 +152,11 @@ export default function DemoDashboard() {
             Continue to operational workflows
           </h2>
           <p className="mt-2 text-sm leading-6 text-slate-500">
-            Maps, facility inventory, recommendations, procurement, and
-            transfer actions require an authorized account.
+            The resilience map is public. Facility inventory, recommendations,
+            procurement, and transfer actions require an authorized account.
           </p>
           <div className="mt-5 space-y-2">
-            <OfficialToolLink to="/map" title="Resilience map" />
+            <OfficialToolLink to="/map" title="Resilience map" action="Public view →" />
             <OfficialToolLink to="/inventory" title="Inventory and alerts" />
             <OfficialToolLink to="/recommendations" title="Recommendations" />
             <OfficialToolLink to="/procurement" title="Procurement and transfers" />
@@ -173,14 +173,14 @@ export default function DemoDashboard() {
   );
 }
 
-function OfficialToolLink({ to, title }) {
+function OfficialToolLink({ to, title, action = "Sign in required →" }) {
   return (
     <Link
       to={to}
       className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 transition hover:border-indigo-200 hover:bg-white hover:shadow-sm"
     >
       <span>{title}</span>
-      <span className="text-slate-400">Sign in required →</span>
+      <span className="text-slate-400">{action}</span>
     </Link>
   );
 }

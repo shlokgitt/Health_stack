@@ -8,8 +8,10 @@ import MapView from "./pages/MapView.jsx";
 import InventoryView from "./pages/InventoryView.jsx";
 import RecommendationsView from "./pages/RecommendationsView.jsx";
 import Login from "./pages/Login.jsx";
+import DemoCredentials from "./pages/DemoCredentials.jsx";
 import ExpiryView from "./pages/ExpiryView.jsx";
 import ProcurementView from "./pages/ProcurementView.jsx";
+import TransferCenter from "./pages/TransferCenter.jsx";
 import {
   ContactUs,
   PrivacyPolicy,
@@ -22,6 +24,7 @@ export default function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/demo-credentials" element={<DemoCredentials />} />
           <Route element={<Layout />}>
             <Route path="/" element={<HomeDashboard />} />
             <Route path="/map" element={<MapView />} />
@@ -32,6 +35,7 @@ export default function App() {
               <Route path="/inventory" element={<InventoryView />} />
               <Route path="/expiry" element={<ExpiryView />} />
               <Route path="/procurement" element={<ProcurementView />} />
+              <Route path="/transfers" element={<TransferCenter />} />
               <Route
                 path="/recommendations"
                 element={<RecommendationsView />}
