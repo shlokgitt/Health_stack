@@ -1,16 +1,24 @@
 import { pool } from "../models/db.js";
 import { loadInventoryWithRisk } from "../services/riskRows.js";
+import { isAdminUser, isPhcInAdminScope } from "../services/adminScope.js";
 
 export async function getDashboardSummary(req, res) {
   try {
-    const [phcCounts, inventoryRows] = await Promise.all([
+    const [phcCounts, rawInventoryRows] = await Promise.all([
       pool.query(`
         SELECT COUNT(*)::int AS phc_count,
                COUNT(*) FILTER (WHERE is_active)::int AS active_phc_count
         FROM phc
       `),
-      loadInventoryWithRisk({ includeForecast: false }),
+      loadInventoryWithRisk({
+        phcId: req.user?.role === "PHC" ? req.user.phc_id : undefined,
+        includeForecast: false,
+      }),
     ]);
+
+    const inventoryRows = isAdminUser(req.user)
+      ? rawInventoryRows.filter((row) => isPhcInAdminScope(req.user, row))
+      : rawInventoryRows;
 
     const alerts = inventoryRows
       .filter((row) => row.risk_level !== "LOW")

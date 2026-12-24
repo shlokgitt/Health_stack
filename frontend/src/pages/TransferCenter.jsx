@@ -11,8 +11,9 @@ import {
   createSurplusOffer,
   createTransferRequest,
   declinePartialOffer,
-  getInventoryOverview,
+  getInventoryForPhc,
   getMySurplusBatches,
+  getPhcs,
   getRecommendations,
   getSurplusOffers,
   getTransferDetail,
@@ -63,6 +64,7 @@ function PhcTransferCenter({ user }) {
   const [myBatches, setMyBatches] = useState([]);
   const [recommendations, setRecommendations] = useState([]);
   const [inventoryRows, setInventoryRows] = useState([]);
+  const [activePhcs, setActivePhcs] = useState([]);
   const [details, setDetails] = useState(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -83,14 +85,15 @@ function PhcTransferCenter({ user }) {
 
   const refresh = useCallback(async () => {
     try {
-      const [incoming, outgoing, offers, batches, matches, inventory] =
+      const [incoming, outgoing, offers, batches, matches, inventory, phcs] =
         await Promise.all([
           getTransferInbox(),
           getTransferOutbox(),
           getSurplusOffers(),
           getMySurplusBatches(),
           getRecommendations({ limit: 30 }),
-          getInventoryOverview(),
+          getInventoryForPhc(user.phc_id),
+          getPhcs(true),
         ]);
       setInbox(incoming.transfers || []);
       setOutbox(outgoing.transfers || []);
@@ -98,11 +101,12 @@ function PhcTransferCenter({ user }) {
       setMyBatches(batches.batches || []);
       setRecommendations(matches.recommendations || []);
       setInventoryRows(inventory || []);
+      setActivePhcs(phcs || []);
       setError("");
     } catch (requestError) {
       setError(messageFrom(requestError, "Unable to load transfer center"));
     }
-  }, []);
+  }, [user?.phc_id]);
 
   useEffect(() => {
     refresh();
@@ -225,33 +229,22 @@ function PhcTransferCenter({ user }) {
     : 0;
   const directDonorOptions = useMemo(() => {
     if (!directMedicine || !selectedMyRow) return [];
-    return inventoryRows
-      .filter(
-        (row) =>
-          row.medicine_id === directMedicine && row.phc_id !== user?.phc_id
-      )
-      .map((row) => ({
-        ...row,
+    return activePhcs
+      .filter((phc) => phc.phc_id !== user?.phc_id)
+      .map((phc) => ({
+        phc_id: phc.phc_id,
+        phc_name: phc.name,
+        district: phc.district,
         distance_km: haversineKm(
           selectedMyRow.latitude,
           selectedMyRow.longitude,
-          row.latitude,
-          row.longitude
-        ),
-        donor_floor: Math.ceil(
-          Math.max(
-            2 * Number(row.lead_time_days) * Number(row.avg_daily_consumption),
-            Number(row.minimum_stock)
-          )
+          phc.latitude,
+          phc.longitude
         ),
       }))
-      .filter((row) => row.distance_km != null && row.distance_km <= 250)
-      .sort(
-        (a, b) =>
-          b.current_stock - b.donor_floor - (a.current_stock - a.donor_floor) ||
-          a.distance_km - b.distance_km
-      );
-  }, [inventoryRows, directMedicine, selectedMyRow, user?.phc_id]);
+      .filter((phc) => phc.distance_km != null && phc.distance_km <= 250)
+      .sort((a, b) => a.distance_km - b.distance_km);
+  }, [activePhcs, directMedicine, selectedMyRow, user?.phc_id]);
   const selectedOffer = details?.transfer;
 
   return (
@@ -670,8 +663,7 @@ function PhcTransferCenter({ user }) {
                 </option>
                 {directDonorOptions.map((donor) => (
                   <option key={donor.phc_id} value={donor.phc_id}>
-                    {donor.phc_name} ({donor.distance_km} km · stock{" "}
-                    {donor.current_stock} {donor.unit})
+                    {donor.phc_name} ({donor.district} · {donor.distance_km} km)
                   </option>
                 ))}
               </select>

@@ -1,8 +1,14 @@
 import { loadInventoryWithRisk } from "../services/riskRows.js";
+import { isAdminUser, isPhcInAdminScope } from "../services/adminScope.js";
 
 export async function listAlerts(req, res) {
   try {
-    const rows = await loadInventoryWithRisk();
+    const rawRows = await loadInventoryWithRisk(
+      req.user?.role === "PHC" ? { phcId: req.user.phc_id } : {}
+    );
+    const rows = isAdminUser(req.user)
+      ? rawRows.filter((row) => isPhcInAdminScope(req.user, row))
+      : rawRows;
     res.json(
       rows
         .filter((row) => row.risk_level !== "LOW")

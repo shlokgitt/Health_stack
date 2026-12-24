@@ -1,5 +1,6 @@
 import { pool } from "../models/db.js";
 import { loadInventoryWithRisk } from "../services/riskRows.js";
+import { isAdminUser, isPhcInAdminScope } from "../services/adminScope.js";
 import {
   calculateOrderQuantity,
   REVIEW_PERIOD_DAYS,
@@ -13,8 +14,10 @@ function addDays(date, days) {
 
 export async function listProcurement(req, res) {
   try {
-    const [inventory, asOfResult, transfersResult] = await Promise.all([
-      loadInventoryWithRisk(),
+    const [rawInventory, asOfResult, transfersResult] = await Promise.all([
+      loadInventoryWithRisk(
+        req.user?.role === "PHC" ? { phcId: req.user.phc_id } : {}
+      ),
       pool.query("SELECT MAX(date)::text AS as_of_date FROM consumption"),
       pool.query(`
         SELECT destination_phc, medicine_id,
@@ -36,6 +39,10 @@ export async function listProcurement(req, res) {
         GROUP BY destination_phc, medicine_id
       `),
     ]);
+
+    const inventory = isAdminUser(req.user)
+      ? rawInventory.filter((row) => isPhcInAdminScope(req.user, row))
+      : rawInventory;
 
     const asOfDate = asOfResult.rows[0]?.as_of_date;
     if (!asOfDate) {

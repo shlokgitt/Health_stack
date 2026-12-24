@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { getInventoryForPhc, getPhcs } from "../services/api.js";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 
 export default function InventoryView() {
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
-  const selectedPhcId = searchParams.get("phc");
+  const isPhcUser = user?.role === "PHC";
+  const isAdminUser = ["DISTRICT_ADMIN", "STATE_ADMIN"].includes(user?.role);
+  const queryPhcId = searchParams.get("phc");
+  const selectedPhcId = isPhcUser ? user?.phc_id : queryPhcId;
+  const blockedOtherPhc =
+    isPhcUser && queryPhcId && queryPhcId !== user?.phc_id;
   const [phcs, setPhcs] = useState([]);
   const [selectedPhc, setSelectedPhc] = useState(null);
   const [inventory, setInventory] = useState([]);
@@ -21,10 +28,32 @@ export default function InventoryView() {
         setLoading(true);
         setError("");
 
+        if (blockedOtherPhc) {
+          setSelectedPhc(null);
+          setInventory([]);
+          setError("You can only view inventory for your own PHC.");
+          return;
+        }
+
         const facilities = await getPhcs(true);
         if (!active) return;
 
-        const orderedFacilities = [...facilities].sort(
+        const scopedFacilities = isPhcUser
+          ? facilities.filter((phc) => phc.phc_id === user?.phc_id)
+          : isAdminUser && user?.assigned_state
+            ? facilities.filter((phc) => {
+                if (phc.state !== user.assigned_state) return false;
+                if (
+                  user.role === "DISTRICT_ADMIN" &&
+                  user.assigned_district
+                ) {
+                  return phc.district === user.assigned_district;
+                }
+                return true;
+              })
+            : facilities;
+
+        const orderedFacilities = [...scopedFacilities].sort(
           (a, b) => getPhcNumber(a.phc_id) - getPhcNumber(b.phc_id)
         );
         setPhcs(orderedFacilities);
@@ -39,7 +68,11 @@ export default function InventoryView() {
           (phc) => phc.phc_id === selectedPhcId
         );
         if (!facility) {
-          throw new Error("That PHC is not in the active inventory network.");
+          throw new Error(
+            isAdminUser
+              ? "That PHC is outside your assigned jurisdiction."
+              : "That PHC is not in the active inventory network."
+          );
         }
 
         setSelectedPhc(facility);
@@ -62,7 +95,17 @@ export default function InventoryView() {
     return () => {
       active = false;
     };
-  }, [selectedPhcId, refreshKey]);
+  }, [
+    selectedPhcId,
+    refreshKey,
+    blockedOtherPhc,
+    isPhcUser,
+    isAdminUser,
+    user?.phc_id,
+    user?.role,
+    user?.assigned_state,
+    user?.assigned_district,
+  ]);
 
   const filteredPhcs = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -97,6 +140,7 @@ export default function InventoryView() {
           critical={critical}
           warning={warning}
           lowRisk={lowRisk}
+          showBackLink={!isPhcUser}
           onRefresh={() => setRefreshKey((value) => value + 1)}
         />
       ) : (
@@ -207,16 +251,27 @@ function PhcInventory({
   critical,
   warning,
   lowRisk,
+  showBackLink = true,
   onRefresh,
 }) {
   return (
     <>
-      <a
-        href="/inventory"
-        className="mb-5 inline-flex text-sm font-medium text-blue-700 hover:text-blue-900"
-      >
-        ← All PHCs
-      </a>
+      {showBackLink && (
+        <Link
+          to="/inventory"
+          className="mb-5 inline-flex text-sm font-medium text-blue-700 hover:text-blue-900"
+        >
+          ← All PHCs
+        </Link>
+      )}
+      {!showBackLink && error && (
+        <Link
+          to="/inventory"
+          className="mb-5 inline-flex text-sm font-medium text-blue-700 hover:text-blue-900"
+        >
+          ← View my PHC inventory
+        </Link>
+      )}
 
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>

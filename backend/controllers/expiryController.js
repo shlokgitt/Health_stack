@@ -1,5 +1,6 @@
 import { pool } from "../models/db.js";
 import { projectBatchWaste } from "../services/expiry.js";
+import { isAdminUser, isPhcInAdminScope } from "../services/adminScope.js";
 
 const RISK_ORDER = { EXPIRED: 0, HIGH: 1, MEDIUM: 2, LOW: 3, OK: 4 };
 
@@ -7,6 +8,22 @@ const RISK_ORDER = { EXPIRED: 0, HIGH: 1, MEDIUM: 2, LOW: 3, OK: 4 };
 export async function listExpiryRisks(req, res) {
   try {
     const { phc_id, risk } = req.query;
+    let effectivePhcId = phc_id || null;
+
+    if (req.user?.role === "PHC") {
+      if (!req.user.phc_id) {
+        return res.status(403).json({ error: "A PHC account is required" });
+      }
+      if (effectivePhcId && effectivePhcId !== req.user.phc_id) {
+        return res.status(403).json({
+          error: "Forbidden: You can only view expiry risks for your own PHC",
+        });
+      }
+      effectivePhcId = req.user.phc_id;
+    } else if (!isAdminUser(req.user)) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+
     const atRiskOnly = req.query.at_risk_only === "true";
     const limit = Math.min(
       Math.max(parseInt(req.query.limit || "200", 10), 1),
@@ -15,8 +32,8 @@ export async function listExpiryRisks(req, res) {
 
     const params = [];
     let phcFilter = "";
-    if (phc_id) {
-      params.push(phc_id);
+    if (effectivePhcId) {
+      params.push(effectivePhcId);
       phcFilter = `AND b.phc_id = $${params.length}`;
     }
 
@@ -65,6 +82,9 @@ export async function listExpiryRisks(req, res) {
     let rows = [];
     for (const batches of groups.values()) {
       const first = batches[0];
+      if (isAdminUser(req.user) && !isPhcInAdminScope(req.user, first)) {
+        continue;
+      }
       const projected = projectBatchWaste(batches, first.avg_daily, asOf);
       for (const b of projected) {
         rows.push({
