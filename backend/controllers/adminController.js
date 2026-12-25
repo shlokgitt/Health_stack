@@ -283,15 +283,17 @@ export async function listAdminTransfers(req, res) {
     }
 
     const scope = transferScopeWhere(req.user, 1);
-    const params = [...scope.params, STALLED_HOURS];
-    const stalledParam = `$${params.length}`;
+    const params = [...scope.params];
     const filters = [scope.sql];
+    let stalledParam = null;
 
     if (status) {
       params.push(status);
       filters.push(`t.status = $${params.length}`);
     }
     if (attention === "stalled") {
+      params.push(STALLED_HOURS);
+      stalledParam = `$${params.length}`;
       filters.push(
         `t.status IN ('proposed', 'partial_offered', 'requester_accepted') AND t.updated_at < NOW() - (${stalledParam} * INTERVAL '1 hour')`
       );
@@ -310,7 +312,13 @@ export async function listAdminTransfers(req, res) {
       200
     );
     const offset = Math.max(parseInt(req.query.offset || "0", 10) || 0, 0);
-    const paginationParams = [...params, limit, offset];
+    const countParams = [...params];
+    const paginationParams = [...params];
+    if (!stalledParam) {
+      paginationParams.push(STALLED_HOURS);
+      stalledParam = `$${paginationParams.length}`;
+    }
+    paginationParams.push(limit, offset);
     const limitParam = `$${paginationParams.length - 1}`;
     const offsetParam = `$${paginationParams.length}`;
 
@@ -324,7 +332,7 @@ export async function listAdminTransfers(req, res) {
         LEFT JOIN transfer_delivery d ON d.transfer_id = t.transfer_id
         WHERE ${filters.join(" AND ")}
         `,
-        params
+        countParams
       ),
       pool.query(
         `
