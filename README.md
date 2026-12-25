@@ -475,6 +475,51 @@ In parallel, saving an assignment queues `transfer.delivery.dispatch_requested` 
 
 ---
 
+## Demo Credentials (Synthetic Hackathon Data Only)
+
+> Full guide & quick test flow: [`DEMO_CREDENTIALS.md`](./DEMO_CREDENTIALS.md) *(synthetic demo accounts only — rotate passwords before any production deployment)*.
+
+### Administrator Accounts (`/login?role=admin`)
+
+| Role | Jurisdiction | Username | Password |
+| --- | --- | --- | --- |
+| `STATE_ADMIN` | Uttar Pradesh | `admin_up` | `Admin@UP1` |
+| `STATE_ADMIN` | Rajasthan | `admin_rj` | `Admin@RJ1` |
+| `DISTRICT_ADMIN` | Allahabad, Uttar Pradesh | `admin_allahabad` | `Admin@ALD1` |
+
+### All 24 PHC Accounts (`/login?role=phc`)
+
+Password pattern: **`Demo@<3-digit PHC number>`** (e.g., `PHC001` → `phc001` / `Demo@001`).
+
+| PHC ID | Facility | District | State | Username | Password |
+| --- | --- | --- | --- | --- | --- |
+| `PHC001` | Amepur | Allahabad | Uttar Pradesh | `phc001` | `Demo@001` |
+| `PHC002` | Badokher | Allahabad | Uttar Pradesh | `phc002` | `Demo@002` |
+| `PHC003` | Asadia | Allahabad | Uttar Pradesh | `phc003` | `Demo@003` |
+| `PHC004` | Thulma dhankesara | Allahabad | Uttar Pradesh | `phc004` | `Demo@004` |
+| `PHC005` | Gabhiya Sarai | Pilibhit | Uttar Pradesh | `phc005` | `Demo@005` |
+| `PHC006` | Puranpur | Pilibhit | Uttar Pradesh | `phc006` | `Demo@006` |
+| `PHC007` | Pareva baishya | Pilibhit | Uttar Pradesh | `phc007` | `Demo@007` |
+| `PHC008` | Gajraula | Pilibhit | Uttar Pradesh | `phc008` | `Demo@008` |
+| `PHC009` | Derwa | Sant Ravidas Nagar | Uttar Pradesh | `phc009` | `Demo@009` |
+| `PHC010` | Semradh | Sant Ravidas Nagar | Uttar Pradesh | `phc010` | `Demo@010` |
+| `PHC011` | Girdbargau | Sant Ravidas Nagar | Uttar Pradesh | `phc011` | `Demo@011` |
+| `PHC012` | Durgaganj | Sant Ravidas Nagar | Uttar Pradesh | `phc012` | `Demo@012` |
+| `PHC013` | Dadia | Ajmer | Rajasthan | `phc013` | `Demo@013` |
+| `PHC014` | Banthali | Ajmer | Rajasthan | `phc014` | `Demo@014` |
+| `PHC015` | Birkchiyawas | Ajmer | Rajasthan | `phc015` | `Demo@015` |
+| `PHC016` | Shingawal | Ajmer | Rajasthan | `phc016` | `Demo@016` |
+| `PHC017` | Kamkheda PHC | Jhalawar | Rajasthan | `phc017` | `Demo@017` |
+| `PHC018` | City Dispensary Jhalawar | Jhalawar | Rajasthan | `phc018` | `Demo@018` |
+| `PHC019` | Gehoon Kheri | Jhalawar | Rajasthan | `phc019` | `Demo@019` |
+| `PHC020` | Harigarh PHC | Jhalawar | Rajasthan | `phc020` | `Demo@020` |
+| `PHC021` | Sardargarh | Rajsamand | Rajasthan | `phc021` | `Demo@021` |
+| `PHC022` | Pipli Acharyan | Rajsamand | Rajasthan | `phc022` | `Demo@022` |
+| `PHC023` | Machind | Rajsamand | Rajasthan | `phc023` | `Demo@023` |
+| `PHC024` | Agria | Rajsamand | Rajasthan | `phc024` | `Demo@024` |
+
+---
+
 ## Testing
 
 ```powershell
