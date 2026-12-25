@@ -340,6 +340,8 @@ export async function listAdminTransfers(req, res) {
                t.created_at, t.updated_at,
                d.status AS delivery_status,
                d.notification_status,
+               d.driver_name,
+               d.delivery_within_hours,
                d.last_error AS delivery_last_error,
                le.event_type AS latest_event_type,
                le.message AS latest_event_message,
@@ -464,7 +466,8 @@ export async function getAdminTransferDetail(req, res) {
       ),
       pool.query(
         `
-        SELECT status, notification_status, pickup_window_start,
+        SELECT status, notification_status, driver_name,
+               delivery_within_hours, pickup_window_start,
                pickup_window_end, instructions, provider_message_id,
                last_error, driver_phone, contact_phone, updated_at
         FROM transfer_delivery

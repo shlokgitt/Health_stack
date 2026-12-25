@@ -147,6 +147,7 @@ function PhcTransferCenter({ user }) {
   const [deliveryForms, setDeliveryForms] = useState({});
   const [dispatchModalTransfer, setDispatchModalTransfer] = useState(null);
   const [dispatchSavedNotice, setDispatchSavedNotice] = useState("");
+  const [dispatchSavedIds, setDispatchSavedIds] = useState({});
 
   const refresh = useCallback(async () => {
     try {
@@ -306,6 +307,10 @@ function PhcTransferCenter({ user }) {
       const statusText =
         response?.message ||
         "Delivery assignment saved. Use WhatsApp or SMS below to notify the worker.";
+      setDispatchSavedIds((current) => ({
+        ...current,
+        [transfer.transfer_id]: true,
+      }));
       setNotice(statusText);
       setDispatchSavedNotice(statusText);
       return true;
@@ -315,6 +320,27 @@ function PhcTransferCenter({ user }) {
     } finally {
       setBusy("");
     }
+  }
+
+  async function completeDispatchViaMethod(transfer, methodLabel) {
+    const alreadySaved =
+      Boolean(dispatchSavedIds[transfer.transfer_id]) ||
+      Boolean(transfer.delivery_status);
+    let saved = alreadySaved;
+    if (!alreadySaved) {
+      saved = await handleDeliveryAssignment(transfer);
+    }
+    if (!saved) return;
+
+    const form = deliveryForms[transfer.transfer_id] || {};
+    const worker = String(form.driver_name || transfer.driver_name || "").trim();
+    const hours = Number(form.delivery_within_hours || transfer.delivery_within_hours) || 4;
+    setDispatchModalTransfer(null);
+    setDispatchSavedNotice("");
+    setNotice(
+      `Dispatch opened in ${methodLabel}${worker ? ` for ${worker}` : ""} (deliver within ${hours}h).`
+    );
+    await openDetails(transfer.transfer_id);
   }
 
   const requesterRecommendations = recommendations.filter(
@@ -595,6 +621,31 @@ function PhcTransferCenter({ user }) {
                     Confirm {transfer.offered_quantity} {transfer.unit}
                   </button>
                 )}
+                {delivery && transfer.delivery_status && (
+                  <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs leading-5 text-emerald-950">
+                    <p className="font-semibold">
+                      Delivery Assigned ·{" "}
+                      <span className="capitalize">
+                        {transfer.delivery_status.replaceAll("_", " ")}
+                      </span>
+                    </p>
+                    <p className="mt-0.5">
+                      {transfer.driver_name ? (
+                        <>
+                          Worker: <strong>{transfer.driver_name}</strong>
+                        </>
+                      ) : (
+                        "Worker assigned"
+                      )}
+                      {transfer.delivery_within_hours
+                        ? ` · Deadline: within ${transfer.delivery_within_hours}h`
+                        : ""}
+                      {transfer.notification_status
+                        ? ` · Notification: ${transfer.notification_status}`
+                        : ""}
+                    </p>
+                  </div>
+                )}
                 {delivery &&
                   (!transfer.delivery_status ||
                     transfer.notification_status === "failed") && (
@@ -608,6 +659,9 @@ function PhcTransferCenter({ user }) {
                       }))
                     }
                     onSubmit={() => handleDeliveryAssignment(transfer)}
+                    onChannelSent={(method) =>
+                      completeDispatchViaMethod(transfer, method)
+                    }
                     retry={transfer.notification_status === "failed"}
                     disabled={isBusy}
                   />
@@ -1132,12 +1186,22 @@ function PhcTransferCenter({ user }) {
             }))
           }
           onSubmit={() => handleDeliveryAssignment(dispatchModalTransfer)}
+          onChannelSent={(method) =>
+            completeDispatchViaMethod(dispatchModalTransfer, method)
+          }
           savedNotice={dispatchSavedNotice}
           error={error}
           disabled={busy === `delivery-${dispatchModalTransfer.transfer_id}`}
           onClose={() => {
+            const wasSaved = Boolean(
+              dispatchSavedIds[dispatchModalTransfer.transfer_id]
+            );
+            const transferId = dispatchModalTransfer.transfer_id;
             setDispatchModalTransfer(null);
             setDispatchSavedNotice("");
+            if (wasSaved) {
+              openDetails(transferId);
+            }
           }}
         />
       )}
@@ -1236,6 +1300,7 @@ function DeliveryDispatchModal({
   values,
   onChange,
   onSubmit,
+  onChannelSent,
   savedNotice,
   error,
   disabled,
@@ -1297,6 +1362,7 @@ function DeliveryDispatchModal({
           values={values}
           onChange={onChange}
           onSubmit={onSubmit}
+          onChannelSent={onChannelSent}
           retry={false}
           disabled={disabled}
           insideModal
@@ -1321,6 +1387,7 @@ function DeliveryAssignmentForm({
   values,
   onChange,
   onSubmit,
+  onChannelSent,
   retry,
   disabled,
   insideModal = false,
@@ -1459,6 +1526,7 @@ function DeliveryAssignmentForm({
             href={whatsAppHref}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => onChannelSent?.("WhatsApp")}
             className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
           >
             Open in WhatsApp ↗
@@ -1474,6 +1542,7 @@ function DeliveryAssignmentForm({
         {smsHref ? (
           <a
             href={smsHref}
+            onClick={() => onChannelSent?.("SMS")}
             className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
           >
             Open in SMS
@@ -1833,23 +1902,77 @@ function TransferDetail({
         )}
 
         {delivery && (
-          <div className="mt-5 rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">
-            <p className="font-semibold text-slate-900">
-              Delivery: {delivery.status.replaceAll("_", " ")}
-            </p>
-            {(delivery.driver_name || delivery.delivery_within_hours) && (
-              <p className="mt-1 text-sm text-slate-700">
-                {delivery.driver_name ? `Worker: ${delivery.driver_name}` : ""}
-                {delivery.driver_name && delivery.delivery_within_hours ? " · " : ""}
-                {delivery.delivery_within_hours
-                  ? `Deadline: within ${delivery.delivery_within_hours}h`
-                  : ""}
+          <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-semibold text-slate-900">
+                Delivery Assigned ·{" "}
+                <span className="capitalize">
+                  {delivery.status.replaceAll("_", " ")}
+                </span>
+              </p>
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold capitalize text-emerald-800 ring-1 ring-emerald-200">
+                Notification: {delivery.notification_status}
+              </span>
+            </div>
+            <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+              {delivery.driver_name && (
+                <div>
+                  <dt className="text-xs font-medium text-slate-500">
+                    Authorized Worker
+                  </dt>
+                  <dd className="font-semibold text-slate-900">
+                    {delivery.driver_name}
+                  </dd>
+                </div>
+              )}
+              {delivery.delivery_within_hours && (
+                <div>
+                  <dt className="text-xs font-medium text-slate-500">
+                    Delivery Deadline
+                  </dt>
+                  <dd className="font-semibold text-slate-900">
+                    Within {delivery.delivery_within_hours} hour
+                    {delivery.delivery_within_hours === 1 ? "" : "s"}
+                  </dd>
+                </div>
+              )}
+              {delivery.driver_phone && (
+                <div>
+                  <dt className="text-xs font-medium text-slate-500">
+                    Worker Mobile
+                  </dt>
+                  <dd className="font-mono text-xs text-slate-800">
+                    {delivery.driver_phone}
+                  </dd>
+                </div>
+              )}
+              {delivery.pickup_window_start && delivery.pickup_window_end && (
+                <div>
+                  <dt className="text-xs font-medium text-slate-500">
+                    Delivery Window
+                  </dt>
+                  <dd className="text-xs text-slate-800">
+                    {new Date(delivery.pickup_window_start).toLocaleString()} –{" "}
+                    {new Date(delivery.pickup_window_end).toLocaleString()}
+                  </dd>
+                </div>
+              )}
+              {delivery.instructions && (
+                <div className="sm:col-span-2">
+                  <dt className="text-xs font-medium text-slate-500">
+                    Pickup Instructions
+                  </dt>
+                  <dd className="whitespace-pre-wrap text-slate-800">
+                    {delivery.instructions}
+                  </dd>
+                </div>
+              )}
+            </dl>
+            {delivery.last_error && (
+              <p className="mt-2 text-xs font-medium text-rose-700">
+                {delivery.last_error}
               </p>
             )}
-            <p className="mt-1 text-sm text-slate-600">
-              Notification status: {delivery.notification_status}
-              {delivery.last_error ? ` · ${delivery.last_error}` : ""}
-            </p>
             {delivery.status === "dispatch_requested" && isDonor && (
               <button
                 type="button"

@@ -253,6 +253,12 @@ export default function AdminTransferOversight() {
                   {t.delivery_status
                     ? t.delivery_status.replaceAll("_", " ")
                     : "—"}
+                  {(t.driver_name || t.delivery_within_hours) && (
+                    <p className="text-[11px] text-slate-700">
+                      {t.driver_name || "Assigned"}
+                      {t.delivery_within_hours ? ` · ${t.delivery_within_hours}h` : ""}
+                    </p>
+                  )}
                   {t.notification_status && (
                     <p
                       className={
@@ -322,18 +328,82 @@ export default function AdminTransferOversight() {
 
             {details.delivery && (
               <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/60 p-4 text-sm">
-                <p className="font-semibold text-slate-900">
-                  Delivery: {details.delivery.status.replaceAll("_", " ")}
-                </p>
-                <p className="mt-1 text-xs text-slate-600">
-                  WhatsApp status: {details.delivery.notification_status}
-                  {details.delivery.driver_phone_masked
-                    ? ` · Driver: ${details.delivery.driver_phone_masked}`
-                    : ""}
-                  {details.delivery.last_error
-                    ? ` · ${details.delivery.last_error}`
-                    : ""}
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-slate-900">
+                    Delivery:{" "}
+                    <span className="capitalize">
+                      {details.delivery.status.replaceAll("_", " ")}
+                    </span>
+                  </p>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold capitalize text-indigo-800 ring-1 ring-indigo-200">
+                    Notification: {details.delivery.notification_status}
+                  </span>
+                </div>
+                <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
+                  {details.delivery.driver_name && (
+                    <div>
+                      <dt className="font-medium text-slate-500">
+                        Authorized Worker
+                      </dt>
+                      <dd className="font-semibold text-slate-900">
+                        {details.delivery.driver_name}
+                      </dd>
+                    </div>
+                  )}
+                  {details.delivery.delivery_within_hours && (
+                    <div>
+                      <dt className="font-medium text-slate-500">
+                        Delivery Deadline
+                      </dt>
+                      <dd className="font-semibold text-slate-900">
+                        Within {details.delivery.delivery_within_hours} hour
+                        {details.delivery.delivery_within_hours === 1 ? "" : "s"}
+                      </dd>
+                    </div>
+                  )}
+                  {details.delivery.driver_phone_masked && (
+                    <div>
+                      <dt className="font-medium text-slate-500">
+                        Worker Mobile (Masked)
+                      </dt>
+                      <dd className="font-mono text-slate-800">
+                        {details.delivery.driver_phone_masked}
+                      </dd>
+                    </div>
+                  )}
+                  {details.delivery.pickup_window_start &&
+                    details.delivery.pickup_window_end && (
+                      <div>
+                        <dt className="font-medium text-slate-500">
+                          Delivery Window
+                        </dt>
+                        <dd className="text-slate-800">
+                          {new Date(
+                            details.delivery.pickup_window_start
+                          ).toLocaleString()}{" "}
+                          –{" "}
+                          {new Date(
+                            details.delivery.pickup_window_end
+                          ).toLocaleString()}
+                        </dd>
+                      </div>
+                    )}
+                  {details.delivery.instructions && (
+                    <div className="sm:col-span-2">
+                      <dt className="font-medium text-slate-500">
+                        Pickup Instructions
+                      </dt>
+                      <dd className="whitespace-pre-wrap text-slate-800">
+                        {details.delivery.instructions}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+                {details.delivery.last_error && (
+                  <p className="mt-2 text-xs font-medium text-rose-700">
+                    {details.delivery.last_error}
+                  </p>
+                )}
               </div>
             )}
 
