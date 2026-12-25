@@ -499,6 +499,8 @@ export async function getAdminTransferDetail(req, res) {
       ? {
           status: delivery.rows[0].status,
           notification_status: delivery.rows[0].notification_status,
+          driver_name: delivery.rows[0].driver_name,
+          delivery_within_hours: delivery.rows[0].delivery_within_hours,
           pickup_window_start: delivery.rows[0].pickup_window_start,
           pickup_window_end: delivery.rows[0].pickup_window_end,
           instructions: delivery.rows[0].instructions,
