@@ -1,6 +1,6 @@
 # Health Help — Medicine Supply Intelligence
 
-An AI-assisted medicine supply intelligence and peer-to-peer redistribution platform for Primary Health Centres (PHCs). It predicts stock-out risk, identifies near-expiry batches, coordinates human-approved PHC-to-PHC transfers (with partial offers and delivery tracking), and gives district/state administrators a jurisdiction-scoped control tower — using **real geolocated PHCs with synthetic operational data**.
+An AI-assisted medicine supply intelligence and peer-to-peer redistribution platform **designed with government health officials in mind** — built for **State Health Administrators**, **District Health Officials / Chief Medical Officers (CMOs)**, and **Primary Health Centre (PHC) Officers**. It predicts stock-out risk, identifies near-expiry batches, coordinates human-approved PHC-to-PHC transfers (with partial offers and delivery tracking), and provides a jurisdiction-scoped control tower — using **real geolocated PHCs with synthetic operational data**.
 
 > **Live Demo:**
 > - **Frontend (Vercel):** https://health-stack-mu.vercel.app
@@ -9,13 +9,67 @@ An AI-assisted medicine supply intelligence and peer-to-peer redistribution plat
 
 ---
 
-## Problem
+## 1. The Real-World Problem
 
-Public healthcare systems can struggle to maintain visibility into medicine stocks and patient consumption across Primary Health Centres. That leads to preventable stock-outs at one clinic while a nearby facility holds surplus — or near-expiry — stock.
+Imagine a hospital or clinic where a patient needs an essential medicine, but the pharmacy has run out of stock. The medicine may already be sitting unused at a nearby healthcare facility — yet the two facilities have no effective way to see that availability, predict shortages, or coordinate supplies.
 
-## Solution
+Healthcare systems struggle with:
+- Unexpected shortages of essential medicines
+- Poor visibility into medicine inventory across facilities
+- Expiry of medicines due to poor demand planning
+- Delayed procurement and replenishment
+- Inefficient distribution of available resources
 
-This platform shifts PHC supply management from **reactive** to **predictive and collaborative**:
+## 2. The Challenge & How Health Help Solves It
+
+**Objective:** Prevent medicine shortages before they happen rather than reacting after stock runs out, using digital inventory records, historical consumption, batch expiry dates, and simulated supply-chain data.
+
+| Core Challenge Pillar | How Health Help Addresses It | Key Code |
+|---|---|---|
+| **1. Predictive Stockout Intelligence** | XGBoost 7-day rolling demand forecast (with `avg_30d` fallback) compared against supplier lead times (`<1×` CRITICAL, `<2×` HIGH, `<3×` WARNING) to predict what runs out and when. | `ai/forecasting/forecast.py`, `backend/services/risk.js`, `backend/services/riskRows.js` |
+| **2. Medicine Expiry Intelligence** | First-expired-first-out (FEFO) batch waste projection identifies stock likely to expire unused and flags `EXPIRED` / `HIGH` / `MEDIUM` / `LOW` / `OK` actions. | `backend/services/expiry.js`, `backend/controllers/expiryController.js`, `frontend/src/pages/ExpiryView.jsx` |
+| **3. Smart Resource Redistribution** | Matches shortages with nearby surplus or near-expiry batches (≤ 250 km) capped by donor safety floors and recipient demand before expiry, with full PHC-to-PHC approval & partial-offer workflow. | `backend/services/expiryRedistribution.js`, `backend/controllers/recommendationController.js`, `backend/controllers/transferCollaborationController.js`, `frontend/src/pages/TransferCenter.jsx` |
+| **4. Intelligent Procurement Planning** | Calculates order quantities covering lead time + 7-day review period + safety stock, deducting current stock, unapplied approved inbound transfers, and in-flight negotiations (`proposed`, `partial_offered`, `requester_accepted`). | `backend/services/procurement.js`, `backend/controllers/procurementController.js`, `frontend/src/pages/ProcurementView.jsx` |
+| **5. AI Decision Intelligence** | Explains why a shortage occurs, which PHCs are affected, batch expiry impact, and how the recommended transfer lowers risk — in English and Hindi via GroqCloud (deterministic fallback when offline). | `ai/groq/groq_service.py`, `backend/controllers/recommendationController.js`, `frontend/src/pages/RecommendationsView.jsx` |
+
+> **Scope note:** *No physical intervention is required.* All stock, consumption, footfall, batch, expiry, and lead-time figures are simulated to demonstrate the complete intelligence, redistribution, and authorized human decision-making workflow.
+
+### Designed for Government Health Officials
+
+Health Help is built specifically around the day-to-day workflows, accountability standards, and administrative hierarchy of public healthcare governance:
+
+| Government Role | What They Need | How Health Help Supports Them |
+|---|---|---|
+| **PHC Officers / Medical Officers in Charge** | Fast, dignified stock coordination without exposing facility data to peers | Private own-PHC inventory scope (`403` on cross-PHC reads), message-style **Transfer Requests** inbox, safety-floor guardrails, partial offers, and respectful **Unable to fulfill** wording with reasons |
+| **District Health Officials / CMOs (`DISTRICT_ADMIN`)** | Visibility into district shortages, stalled transfers, and avoidable expiry waste | Jurisdiction-locked district overview, stalled-transfer alerts (>24h), masked delivery phone numbers, audited escalation notes, and formula-safe CSV exports for review meetings |
+| **State Health Administrators (`STATE_ADMIN`)** | State-wide oversight across districts without losing local accountability | Multi-district hotspot table, procurement planning across PHCs, WhatsApp/n8n outbox monitoring with audited retries, and role-based access enforcement |
+
+**Public-sector design principles built in:**
+- **Human-in-the-loop accountability:** AI only forecasts and explains; every transfer, partial offer, approval, and escalation requires an authorized official with an append-only audit trail.
+- **Bilingual accessibility:** Transfer recommendations and shortage explanations are provided in **English and Hindi** so officers across regions can act quickly.
+- **Data minimization & privacy:** No patient-level records are stored, driver phone numbers are masked in admin views and scrubbed after n8n dispatch, and spreadsheets are protected against formula injection.
+- **Operational clarity over clutter:** Calm editorial UI with role-separated portals (**PHC Admin** and **Administrator**), readable typography, and zero misleading "live production" claims on simulated data.
+
+## 3. Realistic Example (Seeded Live Demo Scenario)
+
+The challenge scenario mirrors the exact pattern seeded in [`data/04_seed_demo_and_batches.py`](./data/04_seed_demo_and_batches.py):
+
+| Medicine | Facility A (`PHC001` · Amepur) | Facility B (`PHC003` · Asadia) | Facility C (`PHC004` · Thulma dhankesara) |
+|---|---|---|---|
+| **Medicine X — Amoxicillin (`MED003`)** | **4.0 days cover** (shortage) | **45.0 days cover** (surplus; 40% expires in 12 days) | 12.0 days cover (moderate) |
+| **Medicine Y — ORS (`MED002`)** | **40.0 days cover** (surplus; 80% expires in 25 days) | **4.5 days cover** (shortage) | 11.0 days cover (moderate) |
+| **Medicine Z — Paracetamol (`MED001`)** | 10.0 days cover (lowish) | 9.0 days cover (lowish) | **50.0 days cover** (surplus; 45% expires in 14 days) |
+
+*(Additionally, `PHC002` · Badokher holds over-stocked **Insulin (`MED004`)** at `MEDIUM` expiry risk and an already-`EXPIRED` **Cough Syrup (`MED007`)** batch so expiry workflows are visible immediately.)*
+
+**End-to-end decision workflow demonstrated in the app:**
+1. The system detects that **Facility A (`PHC001`)** is about to run out of **Amoxicillin**, while **Facility B (`PHC003`)** holds surplus stock with a near-expiry batch.
+2. It verifies donor safety floor (`max(2 × lead_time × demand, minimum_stock)`), recipient demand before expiry, distance (≤ 250 km), and earliest-expiring batch (FEFO).
+3. It surfaces an explained transfer recommendation (English & Hindi) and lets the requester send a transfer request.
+4. Authorized staff at `PHC003` see the request inside their **Messages & Transfer Requests** inbox, inspect their safety-floor limit, and **Approve**, **Offer partial** (with a note), or mark **Unable to fulfill** (with a required reason).
+5. On final approval, PostgreSQL atomically updates both facilities' stock snapshots and batches, while delivery tracking (`dispatch_requested → picked_up → delivered`) and optional n8n/WhatsApp alerts proceed separately.
+
+## Solution Flow
 
 1. **Forecast** — estimate daily medicine demand from historical consumption and patient footfall
 2. **Predict risk** — compare projected stock cover against each medicine's supplier lead time
@@ -60,6 +114,20 @@ This platform shifts PHC supply management from **reactive** to **predictive and
 - **Expiry intelligence** — FEFO batch waste projection (`EXPIRED` / `HIGH` / `MEDIUM` / `LOW` / `OK`)
 - **English / Hindi AI explanations** — optional GroqCloud explanations grounded in structured facts; deterministic fallback works without `GROQ_API_KEY`
 - **Federated-learning simulation** — standalone FedAvg demo script (`ai/federated/simulate_fl.py`); not a live deployment across PHCs
+
+### UI / UX Craft
+- **Warm editorial design system** — linen ivory (`#FBF8F1`), deep forest green (`#143D2B`), terracotta (`#B9382C`), ochre (`#D49A2A`), semantic colored nav tabs, and crisp card accents
+- **Human-crafted typography** — `Fraunces` optical serif headlines + `IBM Plex Sans` UI/body (`tabular-nums`) + `IBM Plex Mono` codes + global **Title Case** (`text-transform: capitalize`) on UI chrome
+- **Interactive polish** — sunlit cursor-tracking hover glow on hero banners, smooth page transitions (`prefers-reduced-motion` aware), shimmer skeleton loaders on every page & auth guard, optimistic surplus listing withdrawal, and clean empty states
+- **Streamlined header** — clean top chrome with live transfer action badge (redundant `System Live` polling removed)
+
+### Performance, Reliability & Hardening
+- **Route code-splitting** — `React.lazy` + `Suspense` keeps initial JS at ~237 kB (~79 kB gzip) with zero Vite chunk warnings
+- **Debounced search** — 250ms debounce hook on inventory & expiry filters
+- **Response compression & caching** — zero-dependency Brotli/Gzip API compression (`backend/middleware/compression.js`) + 30s LRU TTL cache on `/api/public/map` (`backend/services/cache.js`) + 5-min forecast cache
+- **Security hardening** — zero-dependency security headers (`nosniff`, `DENY`, `HSTS`, `Referrer-Policy`, `CORP`), cookie parser, `HttpOnly; Secure` session cookies alongside Bearer tokens, and rate limiting (`180 req/min` on `/api`, `25 attempts / 15 min` on login)
+- **Scalability & resilience** — AI circuit breaker (`backend/services/circuitBreaker.js`), `Idempotency-Key` support on `POST /api/transfers/requests` and n8n outbox events, `FOR UPDATE SKIP LOCKED` job worker, DB/API timeouts (`25s` Axios, `10s` connect / `15s` statement), and graceful `SIGTERM`/`SIGINT` shutdown
+- **Observability & testing** — structured JSON request logging with `X-Request-Id`, rolling p50/p95/p99 latency & 5xx metrics at `GET /api/admin/metrics`, API pagination (`limit`/`offset`/`total`/`has_more`), and **19 automated unit & integration tests** (`node --test backend/test/*.test.js`). See [`docs/production-readiness.md`](./docs/production-readiness.md) for the full 32-item checklist.
 
 ---
 
@@ -402,8 +470,8 @@ The backend queues a notification in `integration_outbox` **only after** an appr
 ## Testing
 
 ```powershell
-node --test backend/test/*.test.js   # 15 unit tests (risk, procurement, expiry, transfers, admin scope)
-npm --prefix frontend run build      # Production Vite build check
+$env:NODE_ENV="test"; node --test backend/test/*.test.js   # 19 unit & integration tests
+npm --prefix frontend run build                           # Code-split production Vite build check
 ```
 
 ---

@@ -55,61 +55,6 @@ function PhcAdminIcon({ className = "h-12 w-12" }) {
   );
 }
 
-function InstagramMockPreview() {
-  return (
-    <div className="relative hidden w-full max-w-[380px] lg:block" aria-hidden="true">
-      <div className="relative mx-auto h-[500px] w-[300px] -rotate-3 rounded-[40px] border-[8px] border-slate-900 bg-slate-900 p-2 shadow-2xl">
-        <div className="flex h-full flex-col overflow-hidden rounded-[30px] bg-white">
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <img src="/favicon.svg" alt="" className="h-6 w-6" />
-              <span className="text-xs font-bold tracking-tight text-slate-900">
-                Health Help
-              </span>
-            </div>
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-          </div>
-          <div className="space-y-3 p-4">
-            <div className="rounded-2xl bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50 p-4">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-indigo-700">
-                Live Transfer Inbox
-              </p>
-              <p className="mt-1 text-sm font-bold text-slate-900">
-                Keep Essential Medicines Moving
-              </p>
-              <p className="mt-1 text-[11px] leading-4 text-slate-600">
-                Instant PHC-to-PHC requests, partial offers, and expiry-aware approvals.
-              </p>
-            </div>
-            {[
-              { tag: "P1", title: "Amepur requested Amoxicillin", meta: "40 capsules · 2m ago", color: "bg-pink-500" },
-              { tag: "P3", title: "Asadia offered 25 units", meta: "Partial offer · 8m ago", color: "bg-indigo-500" },
-              { tag: "P4", title: "Thulma approved transfer", meta: "Dispatched · 15m ago", color: "bg-emerald-500" },
-            ].map((item) => (
-              <div
-                key={item.title}
-                className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5"
-              >
-                <span
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${item.color}`}
-                >
-                  {item.tag}
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-[11px] font-semibold text-slate-900">
-                    {item.title}
-                  </p>
-                  <p className="text-[10px] text-slate-500">{item.meta}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function Login() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -187,9 +132,7 @@ export default function Login() {
 
   return (
     <div className="flex min-h-screen flex-col justify-between bg-[#FAFAFA] text-slate-900">
-      <main className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center gap-12 px-4 py-10 sm:px-6">
-        <InstagramMockPreview />
-
+      <main className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center px-4 py-10 sm:px-6">
         <div className="w-full max-w-[380px] space-y-3">
           <section className="rounded-sm border border-[#DBDBDB] bg-white px-8 py-9">
             <div className="text-center">
