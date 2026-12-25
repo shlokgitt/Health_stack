@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import AdminTransferOversight from "./AdminTransferOversight.jsx";
+import { CardGridSkeleton } from "../components/Skeleton.jsx";
 import {
   acceptPartialOffer,
   addTransferComment,
@@ -66,6 +67,7 @@ function PhcTransferCenter({ user }) {
   const [inventoryRows, setInventoryRows] = useState([]);
   const [activePhcs, setActivePhcs] = useState([]);
   const [details, setDetails] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -105,6 +107,8 @@ function PhcTransferCenter({ user }) {
       setError("");
     } catch (requestError) {
       setError(messageFrom(requestError, "Unable to load transfer center"));
+    } finally {
+      setLoading(false);
     }
   }, [user?.phc_id]);
 
@@ -282,6 +286,19 @@ function PhcTransferCenter({ user }) {
         </div>
       )}
 
+      {loading ? (
+        <div className="space-y-8">
+          <section className="space-y-4">
+            <SectionHeading title="Incoming requests" detail="Loading requests..." />
+            <CardGridSkeleton count={2} columns="lg:grid-cols-2" />
+          </section>
+          <section className="space-y-4">
+            <SectionHeading title="Outgoing requests" detail="Loading requests..." />
+            <CardGridSkeleton count={2} columns="lg:grid-cols-2" />
+          </section>
+        </div>
+      ) : (
+      <>
       <section>
         <SectionHeading
           title="Incoming requests"
@@ -623,6 +640,8 @@ function PhcTransferCenter({ user }) {
           ))}
         </div>
       </section>
+      </>
+      )}
 
       <section>
         <SectionHeading
@@ -871,11 +890,23 @@ function PhcTransferCenter({ user }) {
                 </span>
                 <button
                   type="button"
-                  onClick={() =>
-                    perform(`withdraw-${offer.offer_id}`, () =>
-                      withdrawSurplusOffer(offer.offer_id)
-                    )
-                  }
+                  onClick={async () => {
+                    const previous = surplusOffers;
+                    // Optimistic removal for responsive UI; rolls back on error
+                    setSurplusOffers((current) =>
+                      current.filter((item) => item.offer_id !== offer.offer_id)
+                    );
+                    try {
+                      await withdrawSurplusOffer(offer.offer_id);
+                      setNotice("Surplus listing withdrawn.");
+                      refresh();
+                    } catch (requestError) {
+                      setSurplusOffers(previous);
+                      setError(
+                        messageFrom(requestError, "Failed to withdraw surplus listing")
+                      );
+                    }
+                  }}
                   className="font-semibold text-red-700"
                 >
                   Withdraw

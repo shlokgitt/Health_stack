@@ -13,36 +13,43 @@ const navigation = [
     name: "Dashboard",
     path: "/",
     icon: "dashboard",
+    tint: "text-teal-700 bg-teal-50",
   },
   {
     name: "Map",
     path: "/map",
     icon: "map",
+    tint: "text-sky-700 bg-sky-50",
   },
   {
     name: "Inventory",
     path: "/inventory",
     icon: "inventory",
+    tint: "text-emerald-700 bg-emerald-50",
   },
   {
     name: "Recommendations",
     path: "/recommendations",
     icon: "recommendations",
+    tint: "text-indigo-700 bg-indigo-50",
   },
   {
     name: "Expiry risk",
     path: "/expiry",
     icon: "expiry",
+    tint: "text-amber-700 bg-amber-50",
   },
   {
     name: "Procurement",
     path: "/procurement",
     icon: "procurement",
+    tint: "text-cyan-700 bg-cyan-50",
   },
   {
     name: "Transfers",
     path: "/transfers",
     icon: "transfers",
+    tint: "text-rose-700 bg-rose-50",
   },
 ];
 
@@ -150,8 +157,12 @@ export default function Layout() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-slate-50/90 backdrop-blur-xl">
+    <div className="flex min-h-screen flex-col text-slate-900">
+      <div
+        aria-hidden="true"
+        className="h-1 w-full bg-gradient-to-r from-teal-700 via-sky-600 to-amber-500"
+      />
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
         <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
           <Link to="/" className="flex min-w-0 items-center gap-3">
             <img src="/favicon.svg" alt="" className="h-10 w-10 shrink-0" />
@@ -196,7 +207,7 @@ export default function Layout() {
             {!user && (
               <Link
                 to="/login"
-                className="rounded-full bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 sm:text-sm"
+                className="rounded-full bg-teal-700 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-teal-800 sm:text-sm"
               >
                 Sign in
               </Link>
@@ -247,7 +258,7 @@ export default function Layout() {
               end={item.path === "/"}
             className="t-tab group flex min-w-fit items-center gap-2.5 py-1.5 pl-1.5 pr-4 text-sm font-medium"
             >
-            <span className="t-tab-icon flex h-8 w-8 items-center justify-center rounded-full bg-white/70 text-slate-600 transition">
+            <span className={`t-tab-icon flex h-8 w-8 items-center justify-center rounded-full transition ${item.tint}`}>
               <NavigationIcon name={item.icon} />
               </span>
 
@@ -266,7 +277,10 @@ export default function Layout() {
         </div>
       </header>
 
-      <main className="mx-auto min-w-0 w-full max-w-7xl flex-1">
+      <main
+        key={pathname}
+        className="page-enter mx-auto min-w-0 w-full max-w-7xl flex-1"
+      >
         <Outlet />
       </main>
       <SiteFooter />

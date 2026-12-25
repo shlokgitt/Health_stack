@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { TableSkeleton } from "../components/Skeleton.jsx";
 import {
   addAdminTransferComment,
   getAdminTransferDetail,
@@ -15,6 +16,7 @@ export default function AdminTransferOversight() {
   const [statusFilter, setStatusFilter] = useState("");
   const [attentionFilter, setAttentionFilter] = useState("");
   const [details, setDetails] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [adminNote, setAdminNote] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -36,6 +38,8 @@ export default function AdminTransferOversight() {
       setError(
         err.response?.data?.error || "Failed to load transfer oversight list"
       );
+    } finally {
+      setLoading(false);
     }
   }, [statusFilter, attentionFilter]);
 
@@ -181,6 +185,9 @@ export default function AdminTransferOversight() {
         </span>
       </div>
 
+      {loading ? (
+        <TableSkeleton rows={6} columns={7} />
+      ) : (
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
         <table className="min-w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
@@ -275,6 +282,7 @@ export default function AdminTransferOversight() {
           </tbody>
         </table>
       </div>
+      )}
 
       {details && (
         <div className="fixed inset-0 z-40 overflow-y-auto bg-slate-950/50 p-4">

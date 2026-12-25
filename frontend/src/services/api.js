@@ -5,6 +5,8 @@ const API_BASE =
 
 const api = axios.create({
   baseURL: API_BASE,
+  timeout: 25000,
+  withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
@@ -127,8 +129,17 @@ export const getTransferOutbox = () =>
 export const getTransferDetail = (transferId) =>
   api.get(`/transfers/${transferId}`).then((response) => response.data);
 
-export const createTransferRequest = (request) =>
-  api.post("/transfers/requests", request).then((response) => response.data);
+export const createTransferRequest = (request) => {
+  const idempotencyKey =
+    typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return api
+    .post("/transfers/requests", request, {
+      headers: { "Idempotency-Key": idempotencyKey },
+    })
+    .then((response) => response.data);
+};
 
 export const offerPartialTransfer = (transferId, payload) =>
   api.post(`/transfers/${transferId}/offers`, payload).then((response) => response.data);

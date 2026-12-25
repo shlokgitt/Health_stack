@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { getExpiryRisks } from "../services/api.js";
 import { downloadCsv } from "../utils/csv.js";
+import { StatCardsSkeleton, TableSkeleton } from "../components/Skeleton.jsx";
+import { useDebounce } from "../hooks/useDebounce.js";
 
 const RISK_STYLES = {
   EXPIRED: "bg-red-100 text-red-800",
@@ -22,13 +24,13 @@ function RiskBadge({ level }) {
   );
 }
 
-function StatCard({ label, value }) {
+function StatCard({ label, value, accent = "border-t-teal-600", textClass = "text-slate-900" }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+    <div className={`rounded-xl border border-slate-200 border-t-4 bg-white p-4 shadow-card ${accent}`}>
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
         {label}
       </p>
-      <p className="mt-1 text-2xl font-bold text-slate-900">{value}</p>
+      <p className={`mt-1.5 font-sans text-2xl font-bold tabular-nums tracking-tight ${textClass}`}>{value}</p>
     </div>
   );
 }
@@ -66,8 +68,9 @@ export default function ExpiryView() {
     [data.batches]
   );
 
+  const debouncedSearch = useDebounce(search, 250);
   const rows = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = debouncedSearch.trim().toLowerCase();
     return data.batches.filter((b) => {
       const matchesRisk =
         riskFilter === "ALL"
@@ -84,7 +87,7 @@ export default function ExpiryView() {
         b.district?.toLowerCase().includes(query);
       return matchesRisk && matchesDistrict && matchesSearch;
     });
-  }, [data.batches, riskFilter, districtFilter, search]);
+  }, [data.batches, riskFilter, districtFilter, debouncedSearch]);
 
   function exportCsv() {
     downloadCsv(
@@ -128,10 +131,10 @@ export default function ExpiryView() {
 
       {summary && (
         <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label="Batches at risk" value={summary.batches_at_risk} />
-          <StatCard label="High risk" value={summary.high_risk_batches} />
-          <StatCard label="Already expired" value={summary.expired_batches} />
-          <StatCard label="Units projected to waste" value={summary.units_at_risk} />
+          <StatCard label="Batches at risk" value={summary.batches_at_risk} accent="border-t-amber-500" textClass="text-amber-700" />
+          <StatCard label="High risk" value={summary.high_risk_batches} accent="border-t-orange-500" textClass="text-orange-700" />
+          <StatCard label="Already expired" value={summary.expired_batches} accent="border-t-rose-600" textClass="text-rose-700" />
+          <StatCard label="Units projected to waste" value={summary.units_at_risk} accent="border-t-teal-600" textClass="text-teal-800" />
         </div>
       )}
 
@@ -177,7 +180,12 @@ export default function ExpiryView() {
         </button>
       </div>
 
-      {loading && <p className="mt-6 text-sm text-slate-500">Loading...</p>}
+      {loading && (
+        <div className="mt-6 space-y-4">
+          {!summary && <StatCardsSkeleton count={4} />}
+          <TableSkeleton rows={7} columns={8} />
+        </div>
+      )}
       {error && <p className="mt-6 text-sm text-red-600">{error}</p>}
 
       {!loading && !error && (

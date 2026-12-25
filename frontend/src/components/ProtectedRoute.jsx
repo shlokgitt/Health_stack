@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { DashboardSkeleton } from "./Skeleton.jsx";
 
 export default function ProtectedRoute() {
   const { user, loading } = useAuth();
@@ -7,8 +8,8 @@ export default function ProtectedRoute() {
 
   if (loading) {
     return (
-      <div className="flex h-screen w-full items-center justify-center">
-        <p className="text-gray-500">Loading...</p>
+      <div className="mx-auto w-full max-w-7xl">
+        <DashboardSkeleton />
       </div>
     );
   }

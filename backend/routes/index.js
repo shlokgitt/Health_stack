@@ -5,6 +5,8 @@ import { getDashboardSummary } from "../controllers/dashboardController.js";
 
 import { login, getMe, logout } from "../controllers/authController.js";
 import { authenticate } from "../middleware/authMiddleware.js";
+import { idempotencyMiddleware } from "../middleware/idempotency.js";
+import { createRateLimiter } from "../middleware/security.js";
 
 import { listPhcs, getPhc } from "../controllers/phcController.js";
 import {
@@ -14,6 +16,7 @@ import {
 import { listAlerts } from "../controllers/alertController.js";
 import {
   addAdminTransferComment,
+  getAdminMetrics,
   getAdminOverview,
   getAdminTransferDetail,
   listAdminOutbox,
@@ -73,7 +76,13 @@ router.get("/health", async (req, res) => {
    AUTH ROUTES
 ========================= */
 
-router.post("/auth/login", login);
+const loginLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 25,
+  message: { error: "Too many login attempts. Please wait 15 minutes and try again." },
+});
+
+router.post("/auth/login", loginLimiter, login);
 
 router.get("/auth/me", authenticate, getMe);
 
@@ -82,6 +91,7 @@ router.post("/auth/logout", authenticate, logout);
 router.get("/dashboard/summary", authenticate, getDashboardSummary);
 
 router.get("/admin/overview", authenticate, getAdminOverview);
+router.get("/admin/metrics", authenticate, getAdminMetrics);
 router.get("/admin/transfers", authenticate, listAdminTransfers);
 router.get("/admin/transfers/:transferId", authenticate, getAdminTransferDetail);
 router.post(
@@ -353,7 +363,12 @@ router.delete(
   authenticate,
   withdrawSurplusOffer
 );
-router.post("/transfers/requests", authenticate, createTransferRequest);
+router.post(
+  "/transfers/requests",
+  authenticate,
+  idempotencyMiddleware,
+  createTransferRequest
+);
 router.get("/transfers/:transferId", authenticate, getTransferDetail);
 router.post(
   "/transfers/:transferId/offers",

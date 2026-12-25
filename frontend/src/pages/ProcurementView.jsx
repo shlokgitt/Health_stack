@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getProcurement } from "../services/api.js";
 import { downloadCsv } from "../utils/csv.js";
+import { TableSkeleton } from "../components/Skeleton.jsx";
 
 const RISK_STYLES = {
   CRITICAL: "bg-red-100 text-red-800",
@@ -134,11 +135,11 @@ export default function ProcurementView() {
       </div>
 
       <div className="mb-6 grid grid-cols-2 gap-3">
-        <Stat label="Medicines to order" value={visibleRows.length} />
-        <Stat label="Total units to order" value={visibleTotalUnits} />
+        <Stat label="Medicines to order" value={visibleRows.length} accent="border-t-sky-600" textClass="text-sky-800" />
+        <Stat label="Total units to order" value={visibleTotalUnits} accent="border-t-teal-600" textClass="text-teal-800" />
       </div>
 
-      {loading && <p className="text-sm text-slate-500">Loading plan...</p>}
+      {loading && <TableSkeleton rows={7} columns={9} />}
       {error && <p className="rounded-lg bg-red-50 p-4 text-sm text-red-700">{error}</p>}
 
       {!loading && !error && (
@@ -225,13 +226,13 @@ export default function ProcurementView() {
   );
 }
 
-function Stat({ label, value }) {
+function Stat({ label, value, accent = "border-t-teal-600", textClass = "text-slate-900" }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+    <div className={`rounded-xl border border-slate-200 border-t-4 bg-white p-4 shadow-card ${accent}`}>
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
         {label}
       </p>
-      <p className="mt-1 text-2xl font-bold text-slate-900">{value}</p>
+      <p className={`mt-1.5 font-sans text-2xl font-bold tabular-nums tracking-tight ${textClass}`}>{value}</p>
     </div>
   );
 }

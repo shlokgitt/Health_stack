@@ -5,6 +5,7 @@ import {
   getDashboardSummary,
   getTransferNotifications,
 } from "../services/api.js";
+import { DashboardSkeleton } from "../components/Skeleton.jsx";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -52,13 +53,7 @@ export default function Dashboard() {
   }, [user]);
 
   if (loading) {
-    return (
-      <div className="p-6 sm:p-8">
-        <p className="text-sm text-slate-500">
-          Loading dashboard...
-        </p>
-      </div>
-    );
+    return <DashboardSkeleton />;
   }
 
   if (error) {
@@ -103,25 +98,28 @@ export default function Dashboard() {
           label="PHCs"
           value={summary.phc_count}
           description="Reference network"
+          tone="sky"
         />
 
         <StatCard
           label="Active PHCs"
           value={summary.active_phc_count}
           description="Operational demo layer"
+          tone="teal"
         />
 
         <StatCard
           label="Active Alerts"
           value={summary.active_alert_count}
           description="Inventory threshold alerts"
+          tone="amber"
         />
 
         <StatCard
           label="Critical"
           value={summary.critical_alert_count}
           description="Immediate attention"
-          danger
+          tone="rose"
         />
       </div>
 
@@ -270,37 +268,38 @@ export default function Dashboard() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  description,
-  danger,
-}) {
+function StatCard({ label, value, description, tone = "teal" }) {
+  const styles = {
+    teal: {
+      card: "border-slate-200 border-t-4 border-t-teal-600 bg-white",
+      text: "text-teal-800",
+    },
+    sky: {
+      card: "border-slate-200 border-t-4 border-t-sky-600 bg-white",
+      text: "text-sky-800",
+    },
+    amber: {
+      card: "border-slate-200 border-t-4 border-t-amber-500 bg-white",
+      text: "text-amber-700",
+    },
+    rose: {
+      card: "border-rose-200 border-t-4 border-t-rose-600 bg-rose-50/70",
+      text: "text-rose-700",
+    },
+  };
+  const active = styles[tone] || styles.teal;
+
   return (
-    <div
-      className={`rounded-xl border p-4 ${
-        danger
-          ? "border-red-200 bg-red-50"
-          : "border-slate-200 bg-white"
-      }`}
-    >
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+    <div className={`rounded-xl border p-4 shadow-card ${active.card}`}>
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
         {label}
       </p>
 
-      <p
-        className={`mt-2 text-2xl font-bold ${
-          danger
-            ? "text-red-600"
-            : "text-slate-900"
-        }`}
-      >
+      <p className={`mt-2 font-sans text-2xl font-bold tabular-nums tracking-tight ${active.text}`}>
         {value}
       </p>
 
-      <p className="mt-1 text-xs text-slate-500">
-        {description}
-      </p>
+      <p className="mt-1 text-xs text-slate-500">{description}</p>
     </div>
   );
 }
@@ -309,19 +308,19 @@ function MessagesCard({ actionCount, items }) {
   const visible = items.slice(0, 6);
 
   return (
-    <section className="mt-8 overflow-hidden rounded-2xl border border-indigo-200 bg-white shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-indigo-100 bg-indigo-50/60 px-5 py-4">
+    <section className="mt-8 overflow-hidden rounded-2xl border border-teal-200 bg-white shadow-card">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-teal-100 bg-gradient-to-r from-teal-700 to-sky-700 px-5 py-4 text-white">
         <div className="flex items-center gap-3">
           <div>
-            <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+            <h2 className="flex items-center gap-2 font-semibold text-white">
               Messages &amp; Transfer Requests
               {actionCount > 0 && (
-                <span className="inline-flex min-w-[22px] items-center justify-center rounded-full bg-rose-600 px-2 py-0.5 text-xs font-bold text-white">
+                <span className="inline-flex min-w-[22px] items-center justify-center rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-950">
                   {actionCount}
                 </span>
               )}
             </h2>
-            <p className="mt-0.5 text-xs text-slate-600">
+            <p className="mt-0.5 text-xs text-teal-100">
               Click any message to open the full request brief, approve, offer a partial quantity, or reply.
             </p>
           </div>
@@ -329,7 +328,7 @@ function MessagesCard({ actionCount, items }) {
 
         <Link
           to="/transfers"
-          className="text-xs font-semibold text-indigo-700 hover:text-indigo-900"
+          className="rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur transition hover:bg-white/25"
         >
           Open Transfer Center →
         </Link>

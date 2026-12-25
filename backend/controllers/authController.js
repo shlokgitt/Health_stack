@@ -55,6 +55,15 @@ export const login = async (req, res) => {
       [user.user_id]
     );
 
+    const isProd = process.env.NODE_ENV === "production";
+    res.cookie("hh_session", token, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: isProd ? "none" : "lax",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+      path: "/",
+    });
+
     // Return user (without password) and token
     res.status(200).json({
       message: "Login successful",
@@ -84,7 +93,15 @@ export const logout = async (req, res) => {
     // Delete current session
     const sessionId = req.user.session_id;
     await pool.query(`DELETE FROM user_session WHERE session_id = $1`, [sessionId]);
-    
+
+    const isProd = process.env.NODE_ENV === "production";
+    res.clearCookie("hh_session", {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: isProd ? "none" : "lax",
+      path: "/",
+    });
+
     res.status(200).json({ message: "Logout successful" });
   } catch (error) {
     console.error("Logout Error:", error);

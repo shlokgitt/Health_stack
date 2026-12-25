@@ -1,6 +1,7 @@
 import { pool } from "../models/db.js";
 import { loadInventoryWithRisk } from "../services/riskRows.js";
 import { projectBatchWaste } from "../services/expiry.js";
+import { getMetricsSnapshot } from "../services/metrics.js";
 import {
   isAdminUser,
   isPhcInAdminScope,
@@ -9,6 +10,11 @@ import {
 } from "../services/adminScope.js";
 
 const STALLED_HOURS = 24;
+
+export function getAdminMetrics(req, res) {
+  if (!requireAdmin(req, res)) return;
+  res.json(getMetricsSnapshot());
+}
 
 function requireAdmin(req, res) {
   if (!isAdminUser(req.user)) {
@@ -299,64 +305,95 @@ export async function listAdminTransfers(req, res) {
       );
     }
 
-    const result = await pool.query(
-      `
-      SELECT t.transfer_id, t.source_phc, donor.name AS source_phc_name,
-             donor.district AS source_district, donor.state AS source_state,
-             t.destination_phc, recipient.name AS destination_phc_name,
-             recipient.district AS destination_district, recipient.state AS destination_state,
-             t.medicine_id, m.name AS medicine_name, m.unit,
-             t.batch_no, b.expiry_date::text AS expiry_date,
-             t.quantity, t.requested_quantity, t.offered_quantity,
-             t.offer_message, t.unable_reason, t.proposal_reason,
-             t.projected_waste_avoided, t.distance_km, t.status,
-             t.created_at, t.updated_at,
-             d.status AS delivery_status,
-             d.notification_status,
-             d.last_error AS delivery_last_error,
-             le.event_type AS latest_event_type,
-             le.message AS latest_event_message,
-             le.created_at AS latest_event_at,
-             (
-               t.status IN ('proposed', 'partial_offered', 'requester_accepted')
-               AND t.updated_at < NOW() - (${stalledParam} * INTERVAL '1 hour')
-             ) AS is_stalled,
-             (
-               d.status = 'delivery_issue' OR d.notification_status = 'failed'
-             ) AS has_delivery_issue
-      FROM transfer t
-      JOIN phc donor ON donor.phc_id = t.source_phc
-      JOIN phc recipient ON recipient.phc_id = t.destination_phc
-      JOIN medicine m ON m.medicine_id = t.medicine_id
-      LEFT JOIN inventory_batch b
-        ON b.phc_id = t.source_phc
-        AND b.medicine_id = t.medicine_id
-        AND b.batch_no = t.batch_no
-      LEFT JOIN transfer_delivery d ON d.transfer_id = t.transfer_id
-      LEFT JOIN LATERAL (
-        SELECT e.event_type, e.message, e.created_at
-        FROM transfer_event e
-        WHERE e.transfer_id = t.transfer_id
-        ORDER BY e.created_at DESC, e.event_id DESC
-        LIMIT 1
-      ) le ON TRUE
-      WHERE ${filters.join(" AND ")}
-      ORDER BY
-        CASE
-          WHEN d.status = 'delivery_issue' OR d.notification_status = 'failed' THEN 0
-          WHEN t.status IN ('proposed', 'partial_offered', 'requester_accepted')
-               AND t.updated_at < NOW() - (${stalledParam} * INTERVAL '1 hour') THEN 1
-          WHEN t.status IN ('proposed', 'partial_offered', 'requester_accepted') THEN 2
-          ELSE 3
-        END,
-        t.updated_at DESC,
-        t.transfer_id DESC
-      LIMIT 200
-      `,
-      params
+    const limit = Math.min(
+      Math.max(parseInt(req.query.limit || "100", 10) || 100, 1),
+      200
     );
+    const offset = Math.max(parseInt(req.query.offset || "0", 10) || 0, 0);
+    const paginationParams = [...params, limit, offset];
+    const limitParam = `$${paginationParams.length - 1}`;
+    const offsetParam = `$${paginationParams.length}`;
 
-    res.json({ count: result.rows.length, transfers: result.rows });
+    const [countResult, result] = await Promise.all([
+      pool.query(
+        `
+        SELECT COUNT(*)::int AS total
+        FROM transfer t
+        JOIN phc donor ON donor.phc_id = t.source_phc
+        JOIN phc recipient ON recipient.phc_id = t.destination_phc
+        LEFT JOIN transfer_delivery d ON d.transfer_id = t.transfer_id
+        WHERE ${filters.join(" AND ")}
+        `,
+        params
+      ),
+      pool.query(
+        `
+        SELECT t.transfer_id, t.source_phc, donor.name AS source_phc_name,
+               donor.district AS source_district, donor.state AS source_state,
+               t.destination_phc, recipient.name AS destination_phc_name,
+               recipient.district AS destination_district, recipient.state AS destination_state,
+               t.medicine_id, m.name AS medicine_name, m.unit,
+               t.batch_no, b.expiry_date::text AS expiry_date,
+               t.quantity, t.requested_quantity, t.offered_quantity,
+               t.offer_message, t.unable_reason, t.proposal_reason,
+               t.projected_waste_avoided, t.distance_km, t.status,
+               t.created_at, t.updated_at,
+               d.status AS delivery_status,
+               d.notification_status,
+               d.last_error AS delivery_last_error,
+               le.event_type AS latest_event_type,
+               le.message AS latest_event_message,
+               le.created_at AS latest_event_at,
+               (
+                 t.status IN ('proposed', 'partial_offered', 'requester_accepted')
+                 AND t.updated_at < NOW() - (${stalledParam} * INTERVAL '1 hour')
+               ) AS is_stalled,
+               (
+                 d.status = 'delivery_issue' OR d.notification_status = 'failed'
+               ) AS has_delivery_issue
+        FROM transfer t
+        JOIN phc donor ON donor.phc_id = t.source_phc
+        JOIN phc recipient ON recipient.phc_id = t.destination_phc
+        JOIN medicine m ON m.medicine_id = t.medicine_id
+        LEFT JOIN inventory_batch b
+          ON b.phc_id = t.source_phc
+          AND b.medicine_id = t.medicine_id
+          AND b.batch_no = t.batch_no
+        LEFT JOIN transfer_delivery d ON d.transfer_id = t.transfer_id
+        LEFT JOIN LATERAL (
+          SELECT e.event_type, e.message, e.created_at
+          FROM transfer_event e
+          WHERE e.transfer_id = t.transfer_id
+          ORDER BY e.created_at DESC, e.event_id DESC
+          LIMIT 1
+        ) le ON TRUE
+        WHERE ${filters.join(" AND ")}
+        ORDER BY
+          CASE
+            WHEN d.status = 'delivery_issue' OR d.notification_status = 'failed' THEN 0
+            WHEN t.status IN ('proposed', 'partial_offered', 'requester_accepted')
+                 AND t.updated_at < NOW() - (${stalledParam} * INTERVAL '1 hour') THEN 1
+            WHEN t.status IN ('proposed', 'partial_offered', 'requester_accepted') THEN 2
+            ELSE 3
+          END,
+          t.updated_at DESC,
+          t.transfer_id DESC
+        LIMIT ${limitParam}
+        OFFSET ${offsetParam}
+        `,
+        paginationParams
+      ),
+    ]);
+
+    const total = countResult.rows[0]?.total ?? result.rows.length;
+    res.json({
+      total,
+      limit,
+      offset,
+      has_more: offset + result.rows.length < total,
+      count: result.rows.length,
+      transfers: result.rows,
+    });
   } catch (error) {
     console.error("Admin transfers list error:", error);
     res.status(500).json({ error: "Failed to load transfer oversight list" });

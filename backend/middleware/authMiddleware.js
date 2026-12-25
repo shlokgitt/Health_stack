@@ -4,11 +4,12 @@ import { pool } from "../models/db.js";
 export const authenticate = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return res.status(401).json({ error: "Unauthorized: Missing token" });
-    }
-
-    const token = authHeader.split(" ")[1];
+    const bearerToken =
+      authHeader && authHeader.startsWith("Bearer ")
+        ? authHeader.split(" ")[1]
+        : null;
+    const cookieToken = req.cookies?.hh_session || null;
+    const token = bearerToken || cookieToken;
     if (!token) {
       return res.status(401).json({ error: "Unauthorized: Missing token" });
     }

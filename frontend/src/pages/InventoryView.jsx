@@ -2,6 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { getInventoryForPhc, getPhcs } from "../services/api.js";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { useDebounce } from "../hooks/useDebounce.js";
+import {
+  DirectoryGridSkeleton,
+  StatCardsSkeleton,
+  TableSkeleton,
+} from "../components/Skeleton.jsx";
 
 export default function InventoryView() {
   const { user } = useAuth();
@@ -107,8 +113,9 @@ export default function InventoryView() {
     user?.assigned_district,
   ]);
 
+  const debouncedSearch = useDebounce(search, 250);
   const filteredPhcs = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = debouncedSearch.trim().toLowerCase();
     if (!query) return phcs;
 
     return phcs.filter(
@@ -117,7 +124,7 @@ export default function InventoryView() {
         phc.name?.toLowerCase().includes(query) ||
         phc.district?.toLowerCase().includes(query)
     );
-  }, [phcs, search]);
+  }, [phcs, debouncedSearch]);
 
   const critical = inventory.filter(
     (item) => item.risk_level === "CRITICAL"
@@ -202,7 +209,7 @@ function PhcDirectory({
         </p>
       </div>
 
-      {loading && <LoadingMessage />}
+      {loading && <DirectoryGridSkeleton count={6} />}
       {error && !loading && <ErrorMessage error={error} />}
 
       {!loading && !error && (
@@ -294,7 +301,12 @@ function PhcInventory({
         </button>
       </div>
 
-      {loading && <LoadingMessage />}
+      {loading && (
+        <div className="space-y-6">
+          <StatCardsSkeleton count={3} className="sm:grid-cols-3" />
+          <TableSkeleton rows={6} columns={6} />
+        </div>
+      )}
       {error && !loading && <ErrorMessage error={error} />}
 
       {!loading && !error && (

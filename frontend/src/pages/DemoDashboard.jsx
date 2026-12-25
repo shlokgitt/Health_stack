@@ -22,43 +22,82 @@ const demoAlerts = [
 ];
 
 const demoMetrics = [
-  { label: "Health centres", value: "42", detail: "Across the demo network" },
-  { label: "Active facilities", value: "38", detail: "Illustrative coverage" },
-  { label: "Stock alerts", value: "12", detail: "Across sample medicines" },
-  { label: "Critical alerts", value: "3", detail: "For demonstration only" },
+  {
+    label: "Health centres",
+    value: "24",
+    detail: "Active pilot network",
+    accent: "border-t-teal-600",
+    valueClass: "text-teal-800",
+    badgeClass: "bg-teal-50 text-teal-700",
+  },
+  {
+    label: "States covered",
+    value: "2",
+    detail: "UP & Rajasthan districts",
+    accent: "border-t-sky-600",
+    valueClass: "text-sky-800",
+    badgeClass: "bg-sky-50 text-sky-700",
+  },
+  {
+    label: "Sample stock alerts",
+    value: "12",
+    detail: "Warning threshold",
+    accent: "border-t-amber-500",
+    valueClass: "text-amber-700",
+    badgeClass: "bg-amber-50 text-amber-700",
+  },
+  {
+    label: "Critical alerts",
+    value: "3",
+    detail: "For demonstration only",
+    accent: "border-t-rose-600",
+    valueClass: "text-rose-700",
+    badgeClass: "bg-rose-50 text-rose-700",
+  },
 ];
 
 export default function DemoDashboard() {
   return (
     <div className="space-y-8 px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
-      <section className="relative overflow-hidden rounded-2xl bg-white px-6 py-9 shadow-apple sm:px-12 sm:py-12 lg:rounded-[36px] lg:px-16 lg:py-14">
+      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-teal-900 via-teal-800 to-sky-900 px-6 py-10 text-white shadow-apple sm:px-12 sm:py-14 lg:px-16">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full bg-indigo-50 blur-3xl"
+          className="pointer-events-none absolute -right-16 -top-24 h-80 w-80 rounded-full bg-amber-300/15 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-teal-300/15 blur-3xl"
         />
         <div className="relative max-w-4xl">
-          <span className="inline-flex rounded-full bg-[#F5C2D8] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-[#1D1D1F]">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-teal-50 backdrop-blur">
+            <span className="h-2 w-2 rounded-full bg-amber-300" />
             Medicine Supply Intelligence
           </span>
-          <h1 className="mt-6 max-w-4xl text-4xl font-semibold leading-tight tracking-tight text-slate-900 sm:text-6xl lg:text-[80px] lg:leading-[1.05]">
+          <h1 className="mt-6 max-w-4xl font-display text-4xl font-semibold leading-tight tracking-tight text-white sm:text-6xl lg:text-[68px] lg:leading-[1.06]">
             Keep Essential Medicines Moving.
           </h1>
-          <p className="mt-5 max-w-2xl text-base leading-7 text-slate-600 sm:text-lg">
-            Spot shortages early, understand local risk, and help health teams
-            coordinate the right response before stock runs out.
+          <p className="mt-5 max-w-2xl text-base leading-7 text-teal-100 sm:text-lg">
+            Spot shortages early, prevent batch expiry waste, and coordinate
+            real PHC-to-PHC transfers before patients ever face a stock-out.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
               to="/login"
-              className="rounded-full bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+              className="rounded-full bg-amber-400 px-6 py-3 text-sm font-bold text-slate-950 shadow-sm transition hover:bg-amber-300"
             >
-              Sign in as an official
+              Sign in to portal
+            </Link>
+            <Link
+              to="/map"
+              className="rounded-full border border-white/30 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
+            >
+              Open live map
             </Link>
             <a
               href="#demo-overview"
-              className="rounded-full px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+              className="rounded-full px-4 py-3 text-sm font-medium text-teal-100 transition hover:text-white"
             >
-              Explore the demo
+              Explore overview ↓
             </a>
           </div>
         </div>
@@ -89,19 +128,25 @@ export default function DemoDashboard() {
           </h2>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {demoMetrics.map((metric) => (
             <div
               key={metric.label}
-              className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-apple sm:p-6"
+              className={`rounded-xl border border-slate-200 border-t-4 bg-white p-5 shadow-card transition duration-200 hover:-translate-y-0.5 hover:shadow-card-hover sm:p-6 ${metric.accent}`}
             >
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 {metric.label}
               </p>
-              <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-900">
+              <p
+                className={`mt-3 font-sans text-3xl font-bold tabular-nums tracking-tight ${metric.valueClass}`}
+              >
                 {metric.value}
               </p>
-              <p className="mt-1 text-xs text-slate-500">{metric.detail}</p>
+              <span
+                className={`mt-2 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium ${metric.badgeClass}`}
+              >
+                {metric.detail}
+              </span>
             </div>
           ))}
         </div>
@@ -144,14 +189,14 @@ export default function DemoDashboard() {
           </div>
         </section>
 
-        <section className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-5 shadow-sm sm:p-7">
-          <p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">
+        <section className="rounded-2xl border border-teal-200 bg-gradient-to-br from-teal-50 via-white to-sky-50 p-5 shadow-card sm:p-7">
+          <p className="text-xs font-semibold uppercase tracking-wide text-teal-700">
             Official tools
           </p>
           <h2 className="mt-2 text-lg font-bold text-slate-900">
             Continue to operational workflows
           </h2>
-          <p className="mt-2 text-sm leading-6 text-slate-500">
+          <p className="mt-2 text-sm leading-6 text-slate-600">
             The resilience map is public. Facility inventory, recommendations,
             procurement, and transfer actions require an authorized account.
           </p>
@@ -163,7 +208,7 @@ export default function DemoDashboard() {
           </div>
           <Link
             to="/login"
-            className="mt-5 inline-flex rounded-full bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+            className="mt-5 inline-flex rounded-full bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-800"
           >
             Sign in as an official
           </Link>

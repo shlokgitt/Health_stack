@@ -29,6 +29,7 @@ export async function listExpiryRisks(req, res) {
       Math.max(parseInt(req.query.limit || "200", 10), 1),
       1000
     );
+    const offset = Math.max(parseInt(req.query.offset || "0", 10) || 0, 0);
 
     const params = [];
     let phcFilter = "";
@@ -131,10 +132,15 @@ export async function listExpiryRisks(req, res) {
         b.projected_waste - a.projected_waste
     );
 
+    const paged = rows.slice(offset, offset + limit);
     res.json({
       summary,
-      count: Math.min(rows.length, limit),
-      batches: rows.slice(0, limit),
+      total: rows.length,
+      limit,
+      offset,
+      has_more: offset + paged.length < rows.length,
+      count: paged.length,
+      batches: paged,
     });
   } catch (error) {
     console.error("Expiry risk error:", error);

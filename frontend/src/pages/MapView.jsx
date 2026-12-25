@@ -9,6 +9,7 @@ import {
 import "leaflet/dist/leaflet.css";
 
 import { getPublicMap } from "../services/api.js";
+import { MapSkeleton } from "../components/Skeleton.jsx";
 
 function riskStyle(risk) {
   if (risk === "CRITICAL") {
@@ -82,13 +83,7 @@ export default function MapView() {
   }, [validPhcs]);
 
   if (loading) {
-    return (
-      <div className="p-6 sm:p-8">
-        <p className="text-sm text-slate-500">
-          Loading PHC map...
-        </p>
-      </div>
-    );
+    return <MapSkeleton />;
   }
 
   if (error) {
@@ -259,19 +254,28 @@ function MapStat({
   danger,
   warning,
 }) {
+  const accent = danger
+    ? "border-t-rose-600 bg-rose-50/50 border-rose-200"
+    : warning
+      ? "border-t-amber-500 bg-amber-50/50 border-amber-200"
+      : label === "Normal"
+        ? "border-t-emerald-600 bg-emerald-50/40 border-emerald-200"
+        : "border-t-sky-600 bg-white border-slate-200";
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+    <div className={`rounded-xl border border-t-4 p-4 shadow-card ${accent}`}>
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
         {label}
       </p>
 
       <p
-        className={`mt-1 text-2xl font-bold ${
+        className={`mt-1.5 font-sans text-2xl font-bold tabular-nums tracking-tight ${
           danger
-            ? "text-red-600"
+            ? "text-rose-700"
             : warning
-            ? "text-amber-600"
-            : "text-slate-900"
+            ? "text-amber-700"
+            : label === "Normal"
+              ? "text-emerald-700"
+              : "text-sky-800"
         }`}
       >
         {value}

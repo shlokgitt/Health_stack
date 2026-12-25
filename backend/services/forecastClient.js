@@ -1,9 +1,11 @@
 import axios from "axios";
+import { createCircuitBreaker } from "./circuitBreaker.js";
 
 const AI_SERVICE_URL =
   process.env.AI_SERVICE_URL || "http://localhost:8000";
 const FORECAST_CACHE_MS = 5 * 60 * 1000;
 const FAILURE_CACHE_MS = 30 * 1000;
+const aiBreaker = createCircuitBreaker({ failureThreshold: 2, cooldownMs: 30_000 });
 
 let cachedForecasts = null;
 let cacheExpiresAt = 0;
@@ -15,8 +17,8 @@ async function loadForecasts() {
   }
   if (forecastRequest) return forecastRequest;
 
-  forecastRequest = axios
-    .get(`${AI_SERVICE_URL}/forecasts`, { timeout: 8000 })
+  forecastRequest = aiBreaker
+    .execute(() => axios.get(`${AI_SERVICE_URL}/forecasts`, { timeout: 6000 }))
     .then((response) => {
       const rows = response.data?.forecasts;
       if (!Array.isArray(rows)) {

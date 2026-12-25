@@ -7,6 +7,7 @@ import {
   getRecommendations,
   getTransfers,
 } from "../services/api.js";
+import { CardGridSkeleton } from "../components/Skeleton.jsx";
 
 export default function RecommendationsView() {
   const { user } = useAuth();
@@ -132,13 +133,7 @@ export default function RecommendationsView() {
         </div>
       </div>
 
-      {loading && (
-        <div className="rounded-xl border border-slate-200 bg-white p-10 text-center">
-          <p className="text-sm text-slate-500">
-            Generating redistribution recommendations...
-          </p>
-        </div>
-      )}
+      {loading && <CardGridSkeleton count={4} columns="xl:grid-cols-2" />}
 
       {error && !loading && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-red-700">

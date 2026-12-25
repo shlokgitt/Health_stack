@@ -6,6 +6,7 @@ import {
   getAdminTransfers,
   retryAdminOutbox,
 } from "../services/api.js";
+import { AdminDashboardSkeleton } from "../components/Skeleton.jsx";
 
 export default function AdminDashboard() {
   const [overview, setOverview] = useState(null);
@@ -68,11 +69,7 @@ export default function AdminDashboard() {
   }
 
   if (loading) {
-    return (
-      <div className="p-6 sm:p-8">
-        <p className="text-sm text-slate-500">Loading control tower...</p>
-      </div>
-    );
+    return <AdminDashboardSkeleton />;
   }
 
   if (error && !overview) {
@@ -90,17 +87,17 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-8 p-4 sm:p-6 lg:p-8">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <header className="flex flex-col justify-between gap-4 rounded-2xl bg-gradient-to-r from-slate-900 via-teal-900 to-sky-900 p-6 text-white shadow-apple sm:flex-row sm:items-end">
         <div>
-          <span className="inline-flex rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+          <span className="inline-flex rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-teal-100 backdrop-blur">
             {scope.role === "DISTRICT_ADMIN" ? "District Admin" : "State Admin"}
             {" · "}
             {scope.label}
           </span>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900">
+          <h1 className="mt-2 font-display text-3xl font-semibold text-white">
             Supply Resilience Control Tower
           </h1>
-          <p className="mt-1 max-w-3xl text-sm text-slate-500">
+          <p className="mt-1 max-w-3xl text-sm text-teal-100/90">
             Monitor stock-out hotspots, near-expiry waste, stalled PHC transfers,
             and WhatsApp/n8n delivery notifications across your jurisdiction.
             {as_of_date ? ` Data as of ${as_of_date}.` : ""}
@@ -110,13 +107,13 @@ export default function AdminDashboard() {
           <button
             type="button"
             onClick={load}
-            className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700"
+            className="rounded-full border border-white/25 bg-white/10 px-4 py-2 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
           >
             Refresh
           </button>
           <Link
             to="/transfers"
-            className="rounded-full border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
+            className="rounded-full bg-amber-400 px-4 py-2 text-sm font-bold text-slate-950 transition hover:bg-amber-300"
           >
             Transfer oversight →
           </Link>
@@ -364,24 +361,24 @@ export default function AdminDashboard() {
 
 function KpiCard({ label, value, detail, tone = "normal" }) {
   const styles = {
-    danger: "border-red-200 bg-red-50",
-    warning: "border-amber-200 bg-amber-50",
-    success: "border-emerald-200 bg-emerald-50",
-    normal: "border-slate-200 bg-white",
+    danger: "border-rose-200 border-t-4 border-t-rose-600 bg-rose-50/70",
+    warning: "border-amber-200 border-t-4 border-t-amber-500 bg-amber-50/70",
+    success: "border-emerald-200 border-t-4 border-t-emerald-600 bg-emerald-50/70",
+    normal: "border-slate-200 border-t-4 border-t-teal-600 bg-white",
   };
   const valueStyles = {
-    danger: "text-red-700",
+    danger: "text-rose-700",
     warning: "text-amber-700",
     success: "text-emerald-700",
-    normal: "text-slate-900",
+    normal: "text-teal-800",
   };
 
   return (
-    <div className={`rounded-2xl border p-4 sm:p-5 ${styles[tone]}`}>
+    <div className={`rounded-xl border p-4 shadow-card sm:p-5 ${styles[tone]}`}>
       <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
         {label}
       </p>
-      <p className={`mt-2 text-2xl font-bold ${valueStyles[tone]}`}>
+      <p className={`mt-2 font-sans text-2xl font-bold tabular-nums tracking-tight ${valueStyles[tone]}`}>
         {value}
       </p>
       <p className="mt-1 text-xs text-slate-600">{detail}</p>
