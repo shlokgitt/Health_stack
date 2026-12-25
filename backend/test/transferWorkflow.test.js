@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildDispatchMessage,
   buildTransferNotification,
   canPerformTransferAction,
   getTransferParticipant,
+  isPhoneAllowlisted,
+  validateDeliveryWithinHours,
   validateE164Phone,
   validatePositiveInteger,
 } from "../services/transferWorkflow.js";
@@ -128,4 +131,42 @@ test("builds actionable donor and requester notifications across the partial-off
   );
   assert.equal(donorAssign.requires_action, true);
   assert.equal(donorAssign.category, "assign_delivery");
+});
+
+test("allowlist and delivery deadline helpers enforce safe dispatch defaults", () => {
+  assert.equal(isPhoneAllowlisted("+919876543210", ""), true);
+  assert.equal(
+    isPhoneAllowlisted("+919876543210", "+919876543210, +919811112222"),
+    true
+  );
+  assert.equal(
+    isPhoneAllowlisted("+919999999999", "+919876543210, +919811112222"),
+    false
+  );
+  assert.equal(validateDeliveryWithinHours(4), 4);
+  assert.equal(validateDeliveryWithinHours("24"), 24);
+  assert.equal(validateDeliveryWithinHours(0), null);
+  assert.equal(validateDeliveryWithinHours(200), null);
+  assert.equal(validateDeliveryWithinHours("2.5"), null);
+
+  const msg = buildDispatchMessage({
+    transferId: 7,
+    medicine: "Amoxicillin",
+    quantity: 25,
+    unit: "capsules",
+    batchNo: "B-101",
+    expiryDate: "2027-01-15",
+    pickupLocation: "Asadia, Allahabad, Uttar Pradesh",
+    pickupCoordinates: { latitude: 25.43, longitude: 81.84 },
+    dropoffLocation: "Amepur, Allahabad, Uttar Pradesh",
+    driverName: "Ramesh Kumar",
+    deliveryWithinHours: 4,
+    instructions: "Call gate guard",
+  });
+  assert.match(msg, /Dispatch #7/);
+  assert.match(msg, /Ramesh Kumar/);
+  assert.match(msg, /Amoxicillin — 25 capsules/);
+  assert.match(msg, /Within 4 hours/);
+  assert.match(msg, /maps\.google\.com\/\?q=25\.43,81\.84/);
+  assert.match(msg, /Call gate guard/);
 });

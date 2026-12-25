@@ -1,0 +1,203 @@
+{
+  "name": "Health Help — Safe Medicine Dispatch Notification",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "health-help-dispatch",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-dispatch",
+      "name": "Webhook (Dispatch Event)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "auth-check",
+              "leftValue": "={{ $json.headers.authorization }}",
+              "rightValue": "={{ 'Bearer ' + $env.N8N_WEBHOOK_SECRET }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-verify-secret",
+      "name": "Verify Bearer Secret",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"accepted\": false, \"error\": \"Unauthorized\" } }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "respond-401",
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [680, 440]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"accepted\": true, \"mode\": $json.body.notification_mode || \"log_only\" } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "respond-200",
+      "name": "Respond 200 Accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [680, 220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "allowlist-mode-check",
+              "leftValue": "={{ $json.body.notification_mode }}",
+              "rightValue": "notify",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-allowlisted",
+      "name": "Allowlisted Number?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [920, 220]
+    },
+    {
+      "parameters": {
+        "content": "## Safe Send Node (Replace With Telegram / Email / Meta Test Mode)\nOnly reached when backend confirms `notification_mode === 'notify'` (i.e. number matched `ALLOWED_NOTIFY_PHONES`).\nFor a zero-risk hackathon demo, attach a **Telegram** or **Gmail/SMTP** node pointing only to your own inbox/group.",
+        "height": 180,
+        "width": 300
+      },
+      "id": "note-send",
+      "name": "Sticky Note — Send",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1120, 20]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://health-stack-0m48.onrender.com/api/integrations/n8n/delivery-status",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.N8N_CALLBACK_SECRET }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"transfer_id\": $node['Webhook (Dispatch Event)'].json.body.transfer_id, \"notification_status\": \"sent\", \"provider_message_id\": \"n8n-\" + ($node['Webhook (Dispatch Event)'].json.headers['idempotency-key'] || Date.now()) } }}",
+        "options": {}
+      },
+      "id": "callback-backend",
+      "name": "Callback Backend (sent)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1180, 280]
+    }
+  ],
+  "connections": {
+    "Webhook (Dispatch Event)": {
+      "main": [
+        [
+          {
+            "node": "Verify Bearer Secret",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Bearer Secret": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond 200 Accepted": {
+      "main": [
+        [
+          {
+            "node": "Allowlisted Number?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Allowlisted Number?": {
+      "main": [
+        [
+          {
+            "node": "Callback Backend (sent)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Callback Backend (sent)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

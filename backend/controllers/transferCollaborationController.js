@@ -4,10 +4,13 @@ import { loadInventoryWithRisk } from "../services/riskRows.js";
 import { projectBatchWaste } from "../services/expiry.js";
 import { findEarliestFeasibleBatch } from "../services/expiryRedistribution.js";
 import {
+  buildDispatchMessage,
   buildTransferNotification,
   canPerformTransferAction,
   getTransferParticipant,
+  isPhoneAllowlisted,
   TRANSFER_ACTIONS,
+  validateDeliveryWithinHours,
   validateE164Phone,
   validatePositiveInteger,
 } from "../services/transferWorkflow.js";
@@ -326,10 +329,16 @@ export async function listTransferInbox(req, res) {
              t.distance_km, t.proposal_reason, t.created_at, t.updated_at,
              donor.district AS source_district,
              donor.state AS source_state,
+             donor.latitude AS source_latitude,
+             donor.longitude AS source_longitude,
              recipient.district AS destination_district,
              recipient.state AS destination_state,
+             recipient.latitude AS destination_latitude,
+             recipient.longitude AS destination_longitude,
              d.status AS delivery_status,
              d.notification_status,
+             d.driver_name,
+             d.delivery_within_hours,
              le.event_type AS latest_event_type,
              le.message AS latest_event_message,
              le.created_at AS latest_event_at
@@ -434,9 +443,12 @@ export async function getTransferDetail(req, res) {
         `
         SELECT t.*, donor.name AS source_phc_name,
                donor.district AS source_district, donor.state AS source_state,
+               donor.latitude AS source_latitude, donor.longitude AS source_longitude,
                recipient.name AS destination_phc_name,
                recipient.district AS destination_district,
                recipient.state AS destination_state,
+               recipient.latitude AS destination_latitude,
+               recipient.longitude AS destination_longitude,
                m.name AS medicine_name, m.unit,
                b.expiry_date::text AS expiry_date
         FROM transfer t
@@ -464,7 +476,8 @@ export async function getTransferDetail(req, res) {
       ),
       pool.query(
         `
-        SELECT status, notification_status, pickup_window_start,
+        SELECT status, notification_status, driver_name,
+               delivery_within_hours, pickup_window_start,
                pickup_window_end, instructions, provider_message_id,
                last_error,
                CASE WHEN $2 THEN driver_phone ELSE NULL END AS driver_phone
@@ -1065,10 +1078,34 @@ export async function assignTransferDelivery(req, res) {
   let client;
   try {
     const transferId = Number(req.params.transferId);
-    const phone = req.body?.driver_phone;
-    const contactPhone = req.body?.contact_phone || null;
-    const start = new Date(req.body?.pickup_window_start);
-    const end = new Date(req.body?.pickup_window_end);
+    const driverName =
+      typeof req.body?.driver_name === "string"
+        ? req.body.driver_name.trim()
+        : null;
+    const phone =
+      typeof req.body?.driver_phone === "string"
+        ? req.body.driver_phone.trim()
+        : req.body?.driver_phone;
+    const contactPhone =
+      typeof req.body?.contact_phone === "string" && req.body.contact_phone.trim()
+        ? req.body.contact_phone.trim()
+        : null;
+    const rawHours = req.body?.delivery_within_hours;
+    const deliveryWithinHours =
+      rawHours !== undefined && rawHours !== null && rawHours !== ""
+        ? validateDeliveryWithinHours(rawHours)
+        : null;
+    const nowMs = Date.now();
+    const start =
+      req.body?.pickup_window_start
+        ? new Date(req.body.pickup_window_start)
+        : new Date(nowMs + 2 * 60 * 1000);
+    const end =
+      req.body?.pickup_window_end
+        ? new Date(req.body.pickup_window_end)
+        : deliveryWithinHours
+          ? new Date(start.getTime() + deliveryWithinHours * 60 * 60 * 1000)
+          : new Date(NaN);
     const instructions =
       typeof req.body?.instructions === "string"
         ? req.body.instructions.trim()
@@ -1076,8 +1113,14 @@ export async function assignTransferDelivery(req, res) {
     if (!Number.isSafeInteger(transferId) || transferId <= 0) {
       throw httpError(400, "Invalid transfer ID");
     }
+    if (driverName && driverName.length > 120) {
+      throw httpError(400, "Authorized worker name must be 120 characters or fewer");
+    }
+    if (rawHours !== undefined && rawHours !== null && rawHours !== "" && !deliveryWithinHours) {
+      throw httpError(400, "Delivery deadline must be an integer between 1 and 168 hours");
+    }
     if (!validateE164Phone(phone)) {
-      throw httpError(400, "Delivery person's WhatsApp number must use international E.164 format");
+      throw httpError(400, "Delivery worker's mobile number must use international E.164 format (e.g. +919876543210)");
     }
     if (contactPhone && !validateE164Phone(contactPhone)) {
       throw httpError(400, "PHC contact number must use international E.164 format");
@@ -1093,6 +1136,12 @@ export async function assignTransferDelivery(req, res) {
     if (instructions && instructions.length > 1000) {
       throw httpError(400, "Instructions must be 1000 characters or fewer");
     }
+
+    const allowlisted = isPhoneAllowlisted(phone);
+    const notificationMode = allowlisted ? "notify" : "log_only";
+    const n8nConfigured = Boolean(
+      process.env.N8N_WEBHOOK_URL && process.env.N8N_WEBHOOK_SECRET
+    );
 
     client = await pool.connect();
     await client.query("BEGIN");
@@ -1150,11 +1199,36 @@ export async function assignTransferDelivery(req, res) {
       detailsRow.recipient_district,
       detailsRow.recipient_state,
     ].join(", ");
+    const dispatchMessage = buildDispatchMessage({
+      transferId,
+      medicine: detailsRow.medicine_name,
+      quantity: Number(detailsRow.quantity),
+      unit: detailsRow.unit,
+      batchNo: detailsRow.batch_no,
+      expiryDate: detailsRow.expiry_date,
+      pickupLocation,
+      pickupCoordinates: {
+        latitude: Number(detailsRow.donor_latitude),
+        longitude: Number(detailsRow.donor_longitude),
+      },
+      dropoffLocation,
+      dropoffCoordinates: {
+        latitude: Number(detailsRow.recipient_latitude),
+        longitude: Number(detailsRow.recipient_longitude),
+      },
+      driverName,
+      deliveryWithinHours,
+      pickupWindowStart: start.toISOString(),
+      pickupWindowEnd: end.toISOString(),
+      contactPhone,
+      instructions: instructions || null,
+    });
     const payload = {
       event_type: "transfer.delivery.dispatch_requested",
       transfer_id: transferId,
-      driver_phone: phone,
-      contact_phone: contactPhone,
+      notification_mode: notificationMode,
+      driver_name: driverName,
+      ...(allowlisted ? { driver_phone: phone, contact_phone: contactPhone } : {}),
       medicine: detailsRow.medicine_name,
       quantity: Number(detailsRow.quantity),
       unit: detailsRow.unit,
@@ -1170,30 +1244,36 @@ export async function assignTransferDelivery(req, res) {
         latitude: Number(detailsRow.recipient_latitude),
         longitude: Number(detailsRow.recipient_longitude),
       },
+      delivery_within_hours: deliveryWithinHours,
       pickup_window_start: start.toISOString(),
       pickup_window_end: end.toISOString(),
       instructions: instructions || null,
+      dispatch_message: dispatchMessage,
     };
 
     if (existing.rows.length > 0) {
       await client.query(
         `
         UPDATE transfer_delivery
-        SET driver_phone = $2,
-            contact_phone = $3,
-            pickup_window_start = $4,
-            pickup_window_end = $5,
-            instructions = $6,
+        SET driver_name = $2,
+            driver_phone = $3,
+            contact_phone = $4,
+            delivery_within_hours = $5,
+            pickup_window_start = $6,
+            pickup_window_end = $7,
+            instructions = $8,
             notification_status = 'pending',
             last_error = NULL,
-            assigned_by_user_id = $7,
+            assigned_by_user_id = $9,
             updated_at = NOW()
         WHERE transfer_id = $1
         `,
         [
           transferId,
-          phone,
-          contactPhone,
+          driverName,
+          allowlisted ? phone : null,
+          allowlisted ? contactPhone : null,
+          deliveryWithinHours,
           start.toISOString(),
           end.toISOString(),
           instructions || null,
@@ -1204,17 +1284,20 @@ export async function assignTransferDelivery(req, res) {
       await client.query(
         `
         INSERT INTO transfer_delivery (
-          transfer_id, driver_phone, pickup_window_start, pickup_window_end,
+          transfer_id, driver_name, driver_phone, delivery_within_hours,
+          pickup_window_start, pickup_window_end,
           contact_phone, instructions, assigned_by_user_id
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         `,
         [
           transferId,
-          phone,
+          driverName,
+          allowlisted ? phone : null,
+          deliveryWithinHours,
           start.toISOString(),
           end.toISOString(),
-          contactPhone,
+          allowlisted ? contactPhone : null,
           instructions || null,
           req.user.user_id,
         ]
@@ -1238,11 +1321,23 @@ export async function assignTransferDelivery(req, res) {
       transferId,
       user: req.user,
       eventType: "delivery_assigned",
-      message: "Delivery assignment queued for WhatsApp notification",
+      message: driverName
+        ? `Assigned to ${driverName}${deliveryWithinHours ? ` (deliver within ${deliveryWithinHours}h)` : ""}`
+        : "Delivery assignment queued for notification",
     });
     await client.query("COMMIT");
     res.status(202).json({
-      message: "Delivery assignment saved and queued for notification",
+      message: !n8nConfigured
+        ? "Delivery assignment saved. Use WhatsApp or SMS below to notify the worker directly."
+        : allowlisted
+          ? "Delivery assignment saved and queued for n8n notification."
+          : "Delivery assignment saved in safe demo mode (number not on allowlist). Use WhatsApp or SMS below to send from your device.",
+      driver_name: driverName,
+      delivery_within_hours: deliveryWithinHours,
+      notification_mode: notificationMode,
+      allowlisted,
+      n8n_configured: n8nConfigured,
+      dispatch_message: dispatchMessage,
     });
   } catch (error) {
     if (client) await client.query("ROLLBACK").catch(() => {});

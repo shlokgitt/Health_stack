@@ -53,6 +53,70 @@ export function validateE164Phone(value) {
   return typeof value === "string" && /^\+[1-9]\d{7,14}$/.test(value);
 }
 
+export function isPhoneAllowlisted(phone, rawAllowlist = process.env.ALLOWED_NOTIFY_PHONES) {
+  if (!rawAllowlist || !String(rawAllowlist).trim()) return true;
+  const normalized = String(phone || "").trim();
+  const allowed = String(rawAllowlist)
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  return allowed.includes(normalized);
+}
+
+export function validateDeliveryWithinHours(value) {
+  if (value === undefined || value === null || value === "") return null;
+  const hours = Number(value);
+  return Number.isSafeInteger(hours) && hours >= 1 && hours <= 168
+    ? hours
+    : null;
+}
+
+export function buildDispatchMessage({
+  transferId,
+  medicine,
+  quantity,
+  unit,
+  batchNo,
+  expiryDate,
+  pickupLocation,
+  pickupCoordinates,
+  dropoffLocation,
+  dropoffCoordinates,
+  driverName,
+  deliveryWithinHours,
+  pickupWindowStart,
+  pickupWindowEnd,
+  contactPhone,
+  instructions,
+}) {
+  const lines = [
+    `Health Help — Medicine Dispatch #${transferId}`,
+    driverName ? `Assigned worker: ${driverName}` : null,
+    `Item: ${medicine} — ${quantity} ${unit || "units"}${batchNo ? ` (Batch ${batchNo}${expiryDate ? `, exp ${expiryDate}` : ""})` : ""}`,
+    `Pickup: ${pickupLocation}`,
+    pickupCoordinates &&
+    Number.isFinite(Number(pickupCoordinates.latitude)) &&
+    Number.isFinite(Number(pickupCoordinates.longitude))
+      ? `Pickup map: https://maps.google.com/?q=${Number(pickupCoordinates.latitude)},${Number(pickupCoordinates.longitude)}`
+      : null,
+    `Deliver to: ${dropoffLocation}`,
+    dropoffCoordinates &&
+    Number.isFinite(Number(dropoffCoordinates.latitude)) &&
+    Number.isFinite(Number(dropoffCoordinates.longitude))
+      ? `Drop-off map: https://maps.google.com/?q=${Number(dropoffCoordinates.latitude)},${Number(dropoffCoordinates.longitude)}`
+      : null,
+    deliveryWithinHours
+      ? `Deadline: Within ${deliveryWithinHours} hour${deliveryWithinHours === 1 ? "" : "s"}`
+      : null,
+    pickupWindowStart && pickupWindowEnd
+      ? `Window: ${new Date(pickupWindowStart).toLocaleString()} – ${new Date(pickupWindowEnd).toLocaleString()}`
+      : null,
+    contactPhone ? `PHC contact: ${contactPhone}` : null,
+    instructions ? `Notes: ${instructions}` : null,
+  ];
+  return lines.filter(Boolean).join("\n");
+}
+
 export function buildTransferNotification(transfer, phcId) {
   const unit = transfer.unit || "units";
   const medicine = transfer.medicine_name || transfer.medicine_id;

@@ -74,7 +74,7 @@ async function processEvent(event) {
           sent_at = NOW(),
           locked_at = NULL,
           last_error = NULL,
-          payload = payload - 'driver_phone'
+          payload = payload - 'driver_phone' - 'contact_phone'
       WHERE outbox_id = $1
       `,
       [event.outbox_id]

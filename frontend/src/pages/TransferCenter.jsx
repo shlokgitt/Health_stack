@@ -43,10 +43,71 @@ function messageFrom(error, fallback) {
   return error.response?.data?.error || error.message || fallback;
 }
 
-function localDateTime(hoursFromNow = 2) {
-  const date = new Date(Date.now() + hoursFromNow * 60 * 60 * 1000);
-  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
-  return date.toISOString().slice(0, 16);
+const DELIVERY_HOUR_PRESETS = [2, 4, 6, 12, 24, 48];
+
+function normalizePhoneDigits(phone) {
+  return String(phone || "").replace(/[^\d]/g, "");
+}
+
+function buildClientDispatchMessage(transfer, form = {}) {
+  const quantity = transfer.quantity || transfer.requested_quantity;
+  const driverName = String(form.driver_name || "").trim();
+  const hours = Number(form.delivery_within_hours) || 4;
+  const pickupLocation = [
+    transfer.source_phc_name,
+    transfer.source_district,
+    transfer.source_state,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const dropoffLocation = [
+    transfer.destination_phc_name,
+    transfer.destination_district,
+    transfer.destination_state,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const hasSourceCoords =
+    transfer.source_latitude != null &&
+    transfer.source_longitude != null &&
+    Number.isFinite(Number(transfer.source_latitude)) &&
+    Number.isFinite(Number(transfer.source_longitude));
+  const hasDestCoords =
+    transfer.destination_latitude != null &&
+    transfer.destination_longitude != null &&
+    Number.isFinite(Number(transfer.destination_latitude)) &&
+    Number.isFinite(Number(transfer.destination_longitude));
+  const lines = [
+    `Health Help — Medicine Dispatch #${transfer.transfer_id}`,
+    driverName ? `Assigned worker: ${driverName}` : null,
+    `Item: ${transfer.medicine_name} — ${quantity} ${transfer.unit || "units"}${transfer.batch_no ? ` (Batch ${transfer.batch_no}${transfer.expiry_date ? `, exp ${transfer.expiry_date}` : ""})` : ""}`,
+    `Pickup: ${pickupLocation}`,
+    hasSourceCoords
+      ? `Pickup map: https://maps.google.com/?q=${Number(transfer.source_latitude)},${Number(transfer.source_longitude)}`
+      : null,
+    `Deliver to: ${dropoffLocation}`,
+    hasDestCoords
+      ? `Drop-off map: https://maps.google.com/?q=${Number(transfer.destination_latitude)},${Number(transfer.destination_longitude)}`
+      : null,
+    `Deadline: Within ${hours} hour${hours === 1 ? "" : "s"}`,
+    form.contact_phone ? `PHC contact: ${form.contact_phone}` : null,
+    form.instructions ? `Notes: ${form.instructions}` : null,
+  ];
+  return lines.filter(Boolean).join("\n");
+}
+
+function buildWhatsAppHref(phone, text) {
+  const digits = normalizePhoneDigits(phone);
+  if (digits.length < 8 || digits.length > 15) return null;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+
+function buildSmsHref(phone, text) {
+  const trimmed = String(phone || "").trim();
+  const digits = normalizePhoneDigits(trimmed);
+  if (digits.length < 8 || digits.length > 15) return null;
+  const target = trimmed.startsWith("+") ? `+${digits}` : digits;
+  return `sms:${target}?body=${encodeURIComponent(text)}`;
 }
 
 export default function TransferCenter() {
@@ -84,6 +145,8 @@ function PhcTransferCenter({ user }) {
   const [surplusQuantity, setSurplusQuantity] = useState("");
   const [comment, setComment] = useState("");
   const [deliveryForms, setDeliveryForms] = useState({});
+  const [dispatchModalTransfer, setDispatchModalTransfer] = useState(null);
+  const [dispatchSavedNotice, setDispatchSavedNotice] = useState("");
 
   const refresh = useCallback(async () => {
     try {
@@ -174,32 +237,84 @@ function PhcTransferCenter({ user }) {
     });
   }
 
+  async function approveAndOpenDispatch(transferId) {
+    try {
+      setBusy(`approve-${transferId}`);
+      setError("");
+      setNotice("");
+      setDispatchSavedNotice("");
+      await approveTransfer(transferId);
+      await refresh();
+      const fresh = await getTransferDetail(transferId);
+      closeDetails();
+      setDispatchModalTransfer(fresh.transfer);
+      setDeliveryForms((current) => ({
+        ...current,
+        [transferId]: {
+          delivery_within_hours: 4,
+          ...current[transferId],
+        },
+      }));
+      setNotice(
+        `Transfer #${transferId} approved. Assign the authorized delivery worker below.`
+      );
+    } catch (requestError) {
+      setError(messageFrom(requestError, "The transfer approval failed"));
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function handleDeliveryAssignment(transfer) {
     const form = deliveryForms[transfer.transfer_id] || {};
-    const pickupStart = form.pickup_start || localDateTime(2);
-    const pickupEnd = form.pickup_end || localDateTime(3);
-    if (!form.driver_phone) {
-      setError("Enter the delivery person's WhatsApp number and pickup window.");
-      return;
+    const driverName = String(form.driver_name || "").trim();
+    const driverPhone = String(form.driver_phone || "").trim();
+    const hours = Number(form.delivery_within_hours) || 4;
+    if (!driverName) {
+      setError("Enter the authorized delivery worker's name.");
+      return false;
     }
-    const agreedQuantity = transfer.quantity || transfer.requested_quantity;
-    const accepted = window.confirm(
-      `Send this delivery assignment to ${form.driver_phone}?\n\n` +
-        `${transfer.medicine_name}: ${agreedQuantity} ${transfer.unit}\n` +
-        `Pickup: ${transfer.source_phc_name}, ${transfer.source_district}, ${transfer.source_state}\n` +
-        `Deliver to: ${transfer.destination_phc_name}, ${transfer.destination_district}, ${transfer.destination_state}\n` +
-        `Pickup window: ${new Date(pickupStart).toLocaleString()} – ${new Date(pickupEnd).toLocaleString()}`
-    );
-    if (!accepted) return;
-    await perform(`delivery-${transfer.transfer_id}`, () =>
-      assignTransferDelivery(transfer.transfer_id, {
-        driver_phone: form.driver_phone,
-        contact_phone: form.contact_phone || "",
-        pickup_window_start: new Date(pickupStart).toISOString(),
-        pickup_window_end: new Date(pickupEnd).toISOString(),
-        instructions: form.instructions || "",
-      })
-    );
+    if (!/^\+[1-9]\d{7,14}$/.test(driverPhone)) {
+      setError(
+        "Enter the delivery worker's mobile number in international format (e.g. +919876543210)."
+      );
+      return false;
+    }
+    if (!Number.isInteger(hours) || hours < 1 || hours > 168) {
+      setError("Delivery deadline must be between 1 and 168 hours.");
+      return false;
+    }
+    const start = new Date(Date.now() + 2 * 60 * 1000);
+    const end = new Date(start.getTime() + hours * 60 * 60 * 1000);
+    try {
+      setBusy(`delivery-${transfer.transfer_id}`);
+      setError("");
+      setDispatchSavedNotice("");
+      const response = await assignTransferDelivery(transfer.transfer_id, {
+        driver_name: driverName,
+        driver_phone: driverPhone,
+        contact_phone: String(form.contact_phone || "").trim(),
+        delivery_within_hours: hours,
+        pickup_window_start: start.toISOString(),
+        pickup_window_end: end.toISOString(),
+        instructions: String(form.instructions || "").trim(),
+      });
+      await refresh();
+      if (details?.transfer?.transfer_id === transfer.transfer_id) {
+        setDetails(await getTransferDetail(transfer.transfer_id));
+      }
+      const statusText =
+        response?.message ||
+        "Delivery assignment saved. Use WhatsApp or SMS below to notify the worker.";
+      setNotice(statusText);
+      setDispatchSavedNotice(statusText);
+      return true;
+    } catch (requestError) {
+      setError(messageFrom(requestError, "Failed to assign delivery"));
+      return false;
+    } finally {
+      setBusy("");
+    }
   }
 
   const requesterRecommendations = recommendations.filter(
@@ -435,11 +550,7 @@ function PhcTransferCenter({ user }) {
                             Number(transfer.requested_quantity) >
                               Number(transfer.max_approvable_quantity))
                         }
-                        onClick={() =>
-                          perform(`approve-${transfer.transfer_id}`, () =>
-                            approveTransfer(transfer.transfer_id)
-                          )
-                        }
+                        onClick={() => approveAndOpenDispatch(transfer.transfer_id)}
                         className="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         Approve full request
@@ -478,11 +589,7 @@ function PhcTransferCenter({ user }) {
                   <button
                     type="button"
                     disabled={isBusy}
-                    onClick={() =>
-                      perform(`approve-${transfer.transfer_id}`, () =>
-                        approveTransfer(transfer.transfer_id)
-                      )
-                    }
+                    onClick={() => approveAndOpenDispatch(transfer.transfer_id)}
                     className="mt-4 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
                   >
                     Confirm {transfer.offered_quantity} {transfer.unit}
@@ -978,11 +1085,7 @@ function PhcTransferCenter({ user }) {
           setComment={setComment}
           onClose={closeDetails}
           onSubmitComment={() => submitComment(selectedOffer.transfer_id)}
-          onApprove={() =>
-            perform(`approve-${selectedOffer.transfer_id}`, () =>
-              approveTransfer(selectedOffer.transfer_id)
-            )
-          }
+          onApprove={() => approveAndOpenDispatch(selectedOffer.transfer_id)}
           onOfferPartial={(quantity, message) =>
             perform(`offer-${selectedOffer.transfer_id}`, () =>
               offerPartialTransfer(selectedOffer.transfer_id, { quantity, message })
@@ -1015,6 +1118,27 @@ function PhcTransferCenter({ user }) {
           }
           onRefresh={() => openDetails(selectedOffer.transfer_id)}
           busy={busy}
+        />
+      )}
+
+      {dispatchModalTransfer && (
+        <DeliveryDispatchModal
+          transfer={dispatchModalTransfer}
+          values={deliveryForms[dispatchModalTransfer.transfer_id] || {}}
+          onChange={(values) =>
+            setDeliveryForms((current) => ({
+              ...current,
+              [dispatchModalTransfer.transfer_id]: values,
+            }))
+          }
+          onSubmit={() => handleDeliveryAssignment(dispatchModalTransfer)}
+          savedNotice={dispatchSavedNotice}
+          error={error}
+          disabled={busy === `delivery-${dispatchModalTransfer.transfer_id}`}
+          onClose={() => {
+            setDispatchModalTransfer(null);
+            setDispatchSavedNotice("");
+          }}
         />
       )}
     </div>
@@ -1107,6 +1231,91 @@ function StatusPill({ status }) {
   );
 }
 
+function DeliveryDispatchModal({
+  transfer,
+  values,
+  onChange,
+  onSubmit,
+  savedNotice,
+  error,
+  disabled,
+  onClose,
+}) {
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/55 p-4">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delivery-dispatch-title"
+        className="mx-auto my-6 max-w-2xl rounded-2xl bg-white p-5 shadow-2xl sm:p-7"
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+              Transfer Approved · #{transfer.transfer_id}
+            </p>
+            <h2
+              id="delivery-dispatch-title"
+              className="mt-1 text-xl font-bold text-slate-900"
+            >
+              Assign Authorized Delivery Worker
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              {transfer.medicine_name} · {transfer.quantity || transfer.requested_quantity}{" "}
+              {transfer.unit} from {transfer.source_phc_name} to{" "}
+              {transfer.destination_phc_name}.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Close
+          </button>
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+          >
+            {error}
+          </div>
+        )}
+        {savedNotice && (
+          <div
+            role="status"
+            className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800"
+          >
+            {savedNotice}
+          </div>
+        )}
+
+        <DeliveryAssignmentForm
+          transfer={transfer}
+          values={values}
+          onChange={onChange}
+          onSubmit={onSubmit}
+          retry={false}
+          disabled={disabled}
+          insideModal
+        />
+
+        <div className="mt-4 flex justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+          >
+            {savedNotice ? "Done" : "Skip for now — assign later"}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function DeliveryAssignmentForm({
   transfer,
   values,
@@ -1114,83 +1323,183 @@ function DeliveryAssignmentForm({
   onSubmit,
   retry,
   disabled,
+  insideModal = false,
 }) {
+  const [copied, setCopied] = useState(false);
   const update = (key, value) => onChange({ ...values, [key]: value });
-  const previewQuantity = transfer.quantity || transfer.requested_quantity;
+  const selectedHours = Number(values.delivery_within_hours) || 4;
+  const dispatchMessage = buildClientDispatchMessage(transfer, {
+    ...values,
+    delivery_within_hours: selectedHours,
+  });
+  const whatsAppHref = buildWhatsAppHref(values.driver_phone, dispatchMessage);
+  const smsHref = buildSmsHref(values.driver_phone, dispatchMessage);
+
+  async function copyMessage() {
+    try {
+      await navigator.clipboard.writeText(dispatchMessage);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+
   return (
-    <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">
-      <h4 className="font-semibold text-slate-900">Assign delivery</h4>
+    <div
+      className={`mt-4 rounded-xl border border-indigo-100 bg-indigo-50/60 ${
+        insideModal ? "p-4" : "p-4"
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="font-semibold text-slate-900">
+          {insideModal ? "Delivery details" : "Assign delivery"}
+        </h4>
+        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+          Safe device dispatch
+        </span>
+      </div>
+
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <label className="text-xs font-medium text-slate-600">
-          WhatsApp number (international format)
+        <label className="text-xs font-medium text-slate-700">
+          Authorized worker name
+          <input
+            type="text"
+            maxLength={120}
+            value={values.driver_name || ""}
+            onChange={(event) => update("driver_name", event.target.value)}
+            placeholder="e.g. Ramesh Kumar"
+            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm normal-case"
+          />
+        </label>
+        <label className="text-xs font-medium text-slate-700">
+          Worker mobile number (international format)
           <input
             type="tel"
             value={values.driver_phone || ""}
             onChange={(event) => update("driver_phone", event.target.value)}
-            placeholder="+14155552671"
+            placeholder="+919876543210"
             className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
           />
         </label>
-        <label className="text-xs font-medium text-slate-600">
-          Pickup window starts
-          <input
-            type="datetime-local"
-            value={values.pickup_start || localDateTime(2)}
-            onChange={(event) => update("pickup_start", event.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-          />
-        </label>
-        <label className="text-xs font-medium text-slate-600">
+        <div className="sm:col-span-2">
+          <p className="text-xs font-medium text-slate-700">
+            Deliver within (hours)
+          </p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            {DELIVERY_HOUR_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => update("delivery_within_hours", preset)}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                  selectedHours === preset
+                    ? "border-indigo-700 bg-indigo-700 text-white"
+                    : "border-slate-300 bg-white text-slate-700 hover:border-indigo-400"
+                }`}
+              >
+                {preset}h
+              </button>
+            ))}
+            <input
+              type="number"
+              min="1"
+              max="168"
+              aria-label="Custom delivery hours"
+              value={values.delivery_within_hours ?? 4}
+              onChange={(event) =>
+                update("delivery_within_hours", event.target.value)
+              }
+              className="w-20 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs"
+            />
+          </div>
+        </div>
+        <label className="text-xs font-medium text-slate-700">
           PHC coordination number (optional)
           <input
             type="tel"
             value={values.contact_phone || ""}
             onChange={(event) => update("contact_phone", event.target.value)}
-            placeholder="+14155552671"
+            placeholder="+919811112222"
             className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
           />
         </label>
-        <label className="text-xs font-medium text-slate-600">
-          Pickup window ends
-          <input
-            type="datetime-local"
-            value={values.pickup_end || localDateTime(3)}
-            onChange={(event) => update("pickup_end", event.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-          />
-        </label>
-        <label className="text-xs font-medium text-slate-600">
+        <label className="text-xs font-medium text-slate-700">
           Pickup instructions (optional)
           <input
             value={values.instructions || ""}
             onChange={(event) => update("instructions", event.target.value)}
             maxLength={1000}
-            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            placeholder="Gate contact, cold chain, etc."
+            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm normal-case"
           />
         </label>
       </div>
-      <p className="mt-3 rounded-lg bg-white p-3 text-xs leading-5 text-slate-600">
-        <span className="font-semibold">Message preview:</span>{" "}
-        Transfer #{transfer.transfer_id}: collect {transfer.medicine_name},{" "}
-        {previewQuantity} {transfer.unit} from {transfer.source_phc_name},{" "}
-        {transfer.source_district}, {transfer.source_state}; deliver to{" "}
-        {transfer.destination_phc_name}, {transfer.destination_district},{" "}
-        {transfer.destination_state}. Pickup window{" "}
-        {new Date(values.pickup_start || localDateTime(2)).toLocaleString()}–
-        {new Date(values.pickup_end || localDateTime(3)).toLocaleString()}.
-        {values.contact_phone ? ` Contact PHC: ${values.contact_phone}.` : ""}
-      </p>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={onSubmit}
-        className="mt-3 rounded-lg bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-      >
-        {retry ? "Retry WhatsApp assignment" : "Confirm and send via WhatsApp"}
-      </button>
-      <p className="mt-2 text-xs text-slate-500">
-        Requires N8N_WEBHOOK_URL and N8N_WEBHOOK_SECRET on the backend, plus
-        configured WhatsApp credentials in n8n.
+
+      <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          Message preview
+        </p>
+        <pre className="mt-1.5 whitespace-pre-wrap break-words font-sans text-xs leading-5 text-slate-700">
+          {dispatchMessage}
+        </pre>
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onSubmit}
+          className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-50"
+        >
+          {retry ? "Retry Assignment" : "Save Assignment"}
+        </button>
+        {whatsAppHref ? (
+          <a
+            href={whatsAppHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+          >
+            Open in WhatsApp ↗
+          </a>
+        ) : (
+          <span
+            aria-disabled="true"
+            className="cursor-not-allowed rounded-lg bg-emerald-700/40 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Open in WhatsApp ↗
+          </span>
+        )}
+        {smsHref ? (
+          <a
+            href={smsHref}
+            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+          >
+            Open in SMS
+          </a>
+        ) : (
+          <span
+            aria-disabled="true"
+            className="cursor-not-allowed rounded-lg border border-slate-200 bg-white/60 px-3.5 py-2 text-sm font-semibold text-slate-400"
+          >
+            Open in SMS
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={copyMessage}
+          className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          {copied ? "Copied" : "Copy Message"}
+        </button>
+      </div>
+
+      <p className="mt-2.5 text-[11px] leading-4 text-slate-600">
+        <strong>WhatsApp</strong> and <strong>SMS</strong> open directly on your
+        device so messages never send from someone else&apos;s number. Saving also
+        queues the n8n workflow (safe allowlist mode enforced when{" "}
+        <code className="font-mono">ALLOWED_NOTIFY_PHONES</code> is set).
       </p>
     </div>
   );
@@ -1528,8 +1837,17 @@ function TransferDetail({
             <p className="font-semibold text-slate-900">
               Delivery: {delivery.status.replaceAll("_", " ")}
             </p>
+            {(delivery.driver_name || delivery.delivery_within_hours) && (
+              <p className="mt-1 text-sm text-slate-700">
+                {delivery.driver_name ? `Worker: ${delivery.driver_name}` : ""}
+                {delivery.driver_name && delivery.delivery_within_hours ? " · " : ""}
+                {delivery.delivery_within_hours
+                  ? `Deadline: within ${delivery.delivery_within_hours}h`
+                  : ""}
+              </p>
+            )}
             <p className="mt-1 text-sm text-slate-600">
-              WhatsApp notification: {delivery.notification_status}
+              Notification status: {delivery.notification_status}
               {delivery.last_error ? ` · ${delivery.last_error}` : ""}
             </p>
             {delivery.status === "dispatch_requested" && isDonor && (
