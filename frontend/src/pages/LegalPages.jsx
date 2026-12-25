@@ -122,17 +122,82 @@ export function TermsOfUse() {
   );
 }
 
+const GITHUB_PROFILE_URL = "https://github.com/shlokgitt";
+const LINKEDIN_PROFILE_URL =
+  "https://www.linkedin.com/in/shlok-srivastava-549987409/";
+const GITHUB_REPO_URL = "https://github.com/shlokgitt/Health_stack";
+
 export function ContactUs() {
   return (
     <ContentPage
       title="Contact Us"
-      intro="We do not yet have public contact details for this demo."
+      intro="Connect with the Health Help project maintainer for questions, feedback, or demo support."
     >
+      <Section title="Maintainer profiles">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <a
+            href={GITHUB_PROFILE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm transition hover:border-slate-400 hover:bg-slate-50"
+          >
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                GitHub
+              </p>
+              <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                github.com/shlokgitt
+              </p>
+            </div>
+            <span className="text-slate-400" aria-hidden="true">
+              ↗
+            </span>
+          </a>
+
+          <a
+            href={LINKEDIN_PROFILE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between rounded-xl border border-sky-200 bg-white px-4 py-3.5 shadow-sm transition hover:border-sky-400 hover:bg-sky-50/50"
+          >
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">
+                LinkedIn
+              </p>
+              <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                Shlok Srivastava
+              </p>
+            </div>
+            <span className="text-sky-600" aria-hidden="true">
+              ↗
+            </span>
+          </a>
+
+          <a
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm transition hover:border-slate-400 hover:bg-slate-50 sm:col-span-2"
+          >
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Project Repository
+              </p>
+              <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                github.com/shlokgitt/Health_stack
+              </p>
+            </div>
+            <span className="text-slate-400" aria-hidden="true">
+              ↗
+            </span>
+          </a>
+        </div>
+      </Section>
+
       <Section title="Getting help">
         <p>
           For account or access issues, contact the administrator in your
-          organization who issued your account. No public email address,
-          telephone number, or contact form has been configured.
+          organization who issued your account.
         </p>
         <p>
           Please do not send patient information or other sensitive health
