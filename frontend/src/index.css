@@ -215,6 +215,91 @@ table tbody tr:hover {
   animation: hh-page-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Interactive cursor-tracking sunlit hover on hero banners */
+.hero-spotlight {
+  position: relative;
+  --spot-x: 50%;
+  --spot-y: 50%;
+  --spot-opacity: 0;
+  transition:
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hero-spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: var(--spot-opacity);
+  transition: opacity 280ms ease;
+  background: radial-gradient(
+    460px circle at var(--spot-x) var(--spot-y),
+    rgba(212, 154, 42, 0.16),
+    rgba(255, 255, 255, 0.35) 38%,
+    transparent 72%
+  );
+}
+
+.hero-spotlight:hover {
+  --spot-opacity: 1;
+  border-color: #c8be9d;
+  box-shadow:
+    0 16px 36px -18px rgba(20, 61, 43, 0.25),
+    0 0 0 1px rgba(212, 154, 42, 0.32);
+}
+
+.hero-spotlight-dark::before {
+  background: radial-gradient(
+    460px circle at var(--spot-x) var(--spot-y),
+    rgba(212, 154, 42, 0.22),
+    rgba(251, 248, 241, 0.08) 40%,
+    transparent 72%
+  );
+}
+
+.hero-spotlight-dark:hover {
+  border-color: #2f6b4e;
+  box-shadow: 0 16px 36px -16px rgba(20, 61, 43, 0.5);
+}
+
+.hero-accent-bar {
+  transition:
+    filter 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.hero-accent-bar:hover,
+header:hover .hero-accent-bar {
+  filter: brightness(1.18) saturate(1.15);
+  box-shadow: 0 2px 10px rgba(185, 56, 44, 0.3);
+}
+
+/* Global Title-Case typography for UI chrome (excludes inputs, code & IDs) */
+h1,
+h2,
+h3,
+h4,
+nav a,
+table th,
+label,
+button,
+.uppercase:not(code):not(pre):not(.font-mono):not(.keep-uppercase) {
+  text-transform: capitalize;
+}
+
+input,
+textarea,
+select,
+code,
+pre,
+.font-mono,
+.normal-case {
+  text-transform: none;
+}
+
 @keyframes hh-shimmer {
   0% {
     background-position: 200% 0;

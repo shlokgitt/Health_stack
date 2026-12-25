@@ -87,33 +87,40 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-8 p-4 sm:p-6 lg:p-8">
-      <header className="flex flex-col justify-between gap-4 rounded-2xl bg-gradient-to-r from-slate-900 via-teal-900 to-sky-900 p-6 text-white shadow-apple sm:flex-row sm:items-end">
-        <div>
-          <span className="inline-flex rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-teal-100 backdrop-blur">
+      <header
+        onMouseMove={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          event.currentTarget.style.setProperty("--spot-x", `${event.clientX - rect.left}px`);
+          event.currentTarget.style.setProperty("--spot-y", `${event.clientY - rect.top}px`);
+        }}
+        className="hero-spotlight hero-spotlight-dark flex flex-col justify-between gap-4 rounded-2xl border border-[#1E4F39] bg-[#143D2B] p-6 text-[#FBF8F1] shadow-card sm:flex-row sm:items-end"
+      >
+        <div className="relative">
+          <span className="inline-flex rounded-full border border-[#D49A2A]/40 bg-[#D49A2A]/15 px-3 py-1 text-xs font-semibold text-[#F4D996]">
             {scope.role === "DISTRICT_ADMIN" ? "District Admin" : "State Admin"}
             {" · "}
             {scope.label}
           </span>
-          <h1 className="mt-2 font-display text-3xl font-semibold text-white">
+          <h1 className="mt-2 font-display text-3xl font-semibold text-[#FBF8F1]">
             Supply Resilience Control Tower
           </h1>
-          <p className="mt-1 max-w-3xl text-sm text-teal-100/90">
+          <p className="mt-1 max-w-3xl text-sm text-[#D6E2DB]">
             Monitor stock-out hotspots, near-expiry waste, stalled PHC transfers,
             and WhatsApp/n8n delivery notifications across your jurisdiction.
             {as_of_date ? ` Data as of ${as_of_date}.` : ""}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="relative flex flex-wrap gap-2">
           <button
             type="button"
             onClick={load}
-            className="rounded-full border border-white/25 bg-white/10 px-4 py-2 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
+            className="rounded-full border border-[#FBF8F1]/30 bg-transparent px-4 py-2 text-sm font-semibold text-[#FBF8F1] transition hover:bg-[#FBF8F1]/10"
           >
             Refresh
           </button>
           <Link
             to="/transfers"
-            className="rounded-full bg-amber-400 px-4 py-2 text-sm font-bold text-slate-950 transition hover:bg-amber-300"
+            className="rounded-full bg-[#D49A2A] px-4 py-2 text-sm font-semibold text-[#13221A] transition hover:bg-[#E2AD42]"
           >
             Transfer oversight →
           </Link>

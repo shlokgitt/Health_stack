@@ -57,45 +57,46 @@ const demoMetrics = [
 ];
 
 export default function DemoDashboard() {
+  const handleHeroMove = (event) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.style.setProperty("--spot-x", `${event.clientX - rect.left}px`);
+    event.currentTarget.style.setProperty("--spot-y", `${event.clientY - rect.top}px`);
+  };
+
   return (
     <div className="space-y-8 px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
-      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-teal-900 via-teal-800 to-sky-900 px-6 py-10 text-white shadow-apple sm:px-12 sm:py-14 lg:px-16">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-16 -top-24 h-80 w-80 rounded-full bg-amber-300/15 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-teal-300/15 blur-3xl"
-        />
+      <section
+        onMouseMove={handleHeroMove}
+        className="hero-spotlight overflow-hidden rounded-2xl border border-[#E5DEC9] bg-[#FBF8F1] px-6 py-10 text-[#13221A] shadow-card sm:px-12 sm:py-14 lg:px-16"
+      >
         <div className="relative max-w-4xl">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-teal-50 backdrop-blur">
-            <span className="h-2 w-2 rounded-full bg-amber-300" />
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#E5C9C3] bg-[#F9EBE8] px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#9E2B21]">
+            <span className="h-2 w-2 rounded-full bg-[#B9382C]" />
             Medicine Supply Intelligence
           </span>
-          <h1 className="mt-6 max-w-4xl font-display text-4xl font-semibold leading-tight tracking-tight text-white sm:text-6xl lg:text-[68px] lg:leading-[1.06]">
+          <h1 className="mt-6 max-w-3xl font-display text-4xl font-semibold leading-tight tracking-tight text-[#13221A] sm:text-6xl lg:text-[66px] lg:leading-[1.06]">
             Keep Essential Medicines Moving.
           </h1>
-          <p className="mt-5 max-w-2xl text-base leading-7 text-teal-100 sm:text-lg">
+          <p className="mt-5 max-w-2xl text-base leading-7 text-[#435048] sm:text-lg">
             Spot shortages early, prevent batch expiry waste, and coordinate
             real PHC-to-PHC transfers before patients ever face a stock-out.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
               to="/login"
-              className="rounded-full bg-amber-400 px-6 py-3 text-sm font-bold text-slate-950 shadow-sm transition hover:bg-amber-300"
+              className="rounded-full bg-[#143D2B] px-6 py-3 text-sm font-semibold text-[#FBF8F1] shadow-sm transition hover:bg-[#1D553C]"
             >
               Sign in to portal
             </Link>
             <Link
               to="/map"
-              className="rounded-full border border-white/30 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
+              className="rounded-full border border-[#143D2B]/30 bg-white px-5 py-3 text-sm font-semibold text-[#143D2B] transition hover:border-[#143D2B] hover:bg-[#F3EFE4]"
             >
               Open live map
             </Link>
             <a
               href="#demo-overview"
-              className="rounded-full px-4 py-3 text-sm font-medium text-teal-100 transition hover:text-white"
+              className="rounded-full px-4 py-3 text-sm font-medium text-[#526058] transition hover:text-[#143D2B]"
             >
               Explore overview ↓
             </a>

@@ -3,7 +3,6 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import {
   getAdminOverview,
-  getSystemStatus,
   getTransferNotifications,
 } from "../services/api.js";
 import SiteFooter from "./SiteFooter.jsx";
@@ -56,7 +55,6 @@ const navigation = [
 export default function Layout() {
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
-  const [systemStatus, setSystemStatus] = useState("checking");
   const [transferActionCount, setTransferActionCount] = useState(0);
   const pillRef = useRef(null);
   const navItemsRef = useRef([]);
@@ -81,27 +79,6 @@ export default function Layout() {
     pill.style.transform = `translateX(${item.offsetLeft}px)`;
     pill.style.width = `${item.offsetWidth}px`;
   };
-
-  useEffect(() => {
-    let active = true;
-
-    const checkSystemStatus = async () => {
-      try {
-        await getSystemStatus();
-        if (active) setSystemStatus("online");
-      } catch {
-        if (active) setSystemStatus("offline");
-      }
-    };
-
-    checkSystemStatus();
-    const intervalId = window.setInterval(checkSystemStatus, 30000);
-
-    return () => {
-      active = false;
-      window.clearInterval(intervalId);
-    };
-  }, []);
 
   useEffect(() => {
     if (!user) {
@@ -145,22 +122,15 @@ export default function Layout() {
     return () => window.removeEventListener("resize", repositionPill);
   }, [activeIndex]);
 
-  const statusStyles = {
-    checking: "bg-slate-100 text-slate-600",
-    online: "bg-emerald-50 text-emerald-700",
-    offline: "bg-red-50 text-red-700",
-  };
-  const statusLabels = {
-    checking: "Checking system",
-    online: "System Live",
-    offline: "System Offline",
-  };
-
   return (
     <div className="flex min-h-screen flex-col text-slate-900">
       <div
         aria-hidden="true"
-        className="h-1 w-full bg-gradient-to-r from-teal-700 via-sky-600 to-amber-500"
+        className="hero-accent-bar h-1.5 w-full bg-[#143D2B]"
+        style={{
+          backgroundImage:
+            "linear-gradient(90deg, #143D2B 0%, #143D2B 58%, #B9382C 58%, #B9382C 82%, #D49A2A 82%, #D49A2A 100%)",
+        }}
       />
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
         <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
@@ -177,33 +147,6 @@ export default function Layout() {
           </Link>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-            <div
-              role="status"
-              aria-live="polite"
-              aria-label={statusLabels[systemStatus]}
-              className={`flex items-center gap-2 rounded-full px-2 py-1.5 text-xs font-medium sm:px-3 ${statusStyles[systemStatus]}`}
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  systemStatus === "online"
-                    ? "bg-emerald-500"
-                    : systemStatus === "offline"
-                      ? "bg-red-500"
-                      : "bg-slate-400"
-                }`}
-              />
-              <span className="hidden sm:inline">
-                {statusLabels[systemStatus]}
-              </span>
-              <span className="sm:hidden">
-                {systemStatus === "online"
-                  ? "Live"
-                  : systemStatus === "offline"
-                    ? "Offline"
-                    : "Checking"}
-              </span>
-            </div>
-
             {!user && (
               <Link
                 to="/login"
