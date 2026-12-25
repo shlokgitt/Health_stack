@@ -87,7 +87,7 @@ The challenge scenario mirrors the exact pattern seeded in [`data/04_seed_demo_a
 ### Public & Authentication
 - **Public landing & demo overview** — clear illustrative overview before sign-in
 - **Public resilience map** — Leaflet map of active PHCs color-coded by coarse risk (`NORMAL` / `WARNING` / `CRITICAL`)
-- **Dual-portal Instagram-style login** — separate **Administrator** (`/login?role=admin`) and **PHC Admin** (`/login?role=phc`) cards that open in new tabs, blank inputs by default (no hardcoded passwords in the frontend bundle), and a link to [`DEMO_CREDENTIALS.md`](./DEMO_CREDENTIALS.md)
+- **Dual-portal centered login** — clean Instagram-simple centered card with separate **Administrator** (`/login?role=admin`) and **PHC Admin** (`/login?role=phc`) cards that open in new tabs (side phone preview removed), blank inputs by default (no hardcoded passwords in the frontend bundle), and a link to [`DEMO_CREDENTIALS.md`](./DEMO_CREDENTIALS.md)
 - **Database-backed session auth** — bcrypt password hashes and SHA-256-hashed opaque session tokens in PostgreSQL
 - **Legal pages** — Privacy Policy, Terms of Use, and Contact Us
 
@@ -98,13 +98,14 @@ The challenge scenario mirrors the exact pattern seeded in [`data/04_seed_demo_a
 - **Donor safety-floor guardrails** — incoming cards and the Transfer Brief modal show the donor's stock, 2× lead-time safety floor, earliest feasible batch, and max safe transferable quantity, disabling unsafe full approvals and offering a 1-click **Fill `<max>` offer** button
 - **Partial-offer negotiation & respectful rejection** — `proposed → partial_offered → requester_accepted → approved` with optional offer/reply messages, comments, or **Unable to fulfill** with a required reason
 - **Atomic inventory & batch updates** — final approval locks `transfer`, `inventory`, and `inventory_batch` rows in a PostgreSQL transaction, revalidates safety floor / expiry capacity / earliest-batch rules, updates snapshots, and creates recipient batch `T-<transfer_id>`
+- **Post-approval delivery dispatch popup** — approving a transfer auto-opens a modal to enter the **authorized worker name**, **mobile number**, **delivery deadline (hours)** (`2h–48h` presets or custom), and optional instructions with a live Google Maps-linked message preview; clicking **Open in WhatsApp ↗** or **Open in SMS** sends from the **user's own device**, auto-saves the assignment, closes the popup, and opens the full Transfer Brief (also summarized on the inbox card)
 - **Separate delivery lifecycle** — `dispatch_requested → picked_up → delivered` (or `delivery_issue`), with role-gated actions (donor marks picked up, requester confirms delivered, either reports an issue)
 - **Surplus stock board** — publish eligible unexpired batch surplus above the safety floor and withdraw listings; nearby PHCs see distance-sorted offers
 
 ### District & State Administrator Control Tower
 - **Jurisdiction-scoped dashboard** — `STATE_ADMIN` (e.g., Uttar Pradesh, Rajasthan) and `DISTRICT_ADMIN` (e.g., Allahabad) KPIs: PHCs in scope, critical/warning alerts, open/stalled transfers (>24h), projected waste, and waste avoided
 - **District hotspot breakdown** — sortable table highlighting districts with stalled requests, delivery issues, and critical alerts
-- **Transfer oversight queue** (`/transfers` admin view) — filter by status and attention (`open`, `stalled`, `delivery_issue`), inspect full timeline and masked phone numbers, and post audited `admin_comment` escalation notes
+- **Transfer oversight queue** (`/transfers` admin view) — filter by status and attention (`open`, `stalled`, `delivery_issue`), inspect full timeline, **authorized worker name**, **delivery deadline**, **delivery window**, **pickup instructions**, and masked phone numbers (`***XXXX`), and post audited `admin_comment` escalation notes
 - **WhatsApp / n8n outbox monitor** — inspect `pending` / `processing` / `sent` / `failed` notification jobs and retry failed deliveries with an audited `admin_retry_notification` event
 - **District filtering & safe CSV export** — available on both **Expiry Risk** and **Procurement Plan** views (neutralizes spreadsheet formula injection)
 
@@ -127,7 +128,7 @@ The challenge scenario mirrors the exact pattern seeded in [`data/04_seed_demo_a
 - **Response compression & caching** — zero-dependency Brotli/Gzip API compression (`backend/middleware/compression.js`) + 30s LRU TTL cache on `/api/public/map` (`backend/services/cache.js`) + 5-min forecast cache
 - **Security hardening** — zero-dependency security headers (`nosniff`, `DENY`, `HSTS`, `Referrer-Policy`, `CORP`), cookie parser, `HttpOnly; Secure` session cookies alongside Bearer tokens, and rate limiting (`180 req/min` on `/api`, `25 attempts / 15 min` on login)
 - **Scalability & resilience** — AI circuit breaker (`backend/services/circuitBreaker.js`), `Idempotency-Key` support on `POST /api/transfers/requests` and n8n outbox events, `FOR UPDATE SKIP LOCKED` job worker, DB/API timeouts (`25s` Axios, `10s` connect / `15s` statement), and graceful `SIGTERM`/`SIGINT` shutdown
-- **Observability & testing** — structured JSON request logging with `X-Request-Id`, rolling p50/p95/p99 latency & 5xx metrics at `GET /api/admin/metrics`, API pagination (`limit`/`offset`/`total`/`has_more`), and **19 automated unit & integration tests** (`node --test backend/test/*.test.js`). See [`docs/production-readiness.md`](./docs/production-readiness.md) for the full 32-item checklist.
+- **Observability & testing** — structured JSON request logging with `X-Request-Id`, rolling p50/p95/p99 latency & 5xx metrics at `GET /api/admin/metrics`, API pagination (`limit`/`offset`/`total`/`has_more`), and **20 automated unit & integration tests** (`node --test backend/test/*.test.js`). See [`docs/production-readiness.md`](./docs/production-readiness.md) for the full 32-item checklist.
 
 ---
 
@@ -174,7 +175,7 @@ Eligibility, quantities, safety floors, expiry checks, permissions, state transi
 - **PHC inventory isolation**: `GET /api/inventory`, `/api/inventory/:phcId`, `/api/expiry-risks`, `/api/procurement`, `/api/alerts`, and `/api/dashboard/summary` restrict `PHC` users strictly to their own `phc_id`.
 - **Jurisdiction-scoped admins**: `app_user.assigned_state` / `assigned_district` limit `STATE_ADMIN` and `DISTRICT_ADMIN` reads, oversight, and outbox retries on the server.
 - **Participant-level transfer permissions**: only the requester can cancel or accept/decline partial offers; only the donor can offer partial quantities, approve, mark unable to fulfill, or assign delivery; unrelated PHCs receive `403 Forbidden`.
-- **Delivery PII hygiene**: driver/contact phone numbers require E.164 format, are masked (`***XXXX`) in admin views, and are stripped from `integration_outbox` and `transfer_delivery` once accepted/reported by n8n.
+- **Delivery PII hygiene & allowlist guard**: driver/contact phone numbers require E.164 format, are masked (`***XXXX`) in admin views, and are stripped from `integration_outbox` and `transfer_delivery` once accepted/reported by n8n. Setting `ALLOWED_NOTIFY_PHONES` ensures non-allowlisted numbers are queued in `notification_mode: "log_only"` without phone numbers so public visitors cannot trigger outbound messages from an operator's account.
 - **Git-ignored secrets**: `.env`, `backend/.env`, `ai/.env`, `db/.env`, and locally generated `backend/PHC_CREDENTIALS.md` are excluded via `.gitignore`.
 - **Safe CSV exports**: spreadsheet formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`) are neutralized before export.
 
@@ -223,7 +224,7 @@ Health_stack/
 │       │   ├── ExpiryView.jsx            # FEFO expiry table + district filter + CSV
 │       │   ├── InventoryView.jsx         # PHC-isolated / admin-scoped stock view
 │       │   ├── LegalPages.jsx            # Privacy, Terms, Contact
-│       │   ├── Login.jsx                 # Instagram-style dual-portal sign-in
+│       │   ├── Login.jsx                 # Centered dual-portal sign-in
 │       │   ├── MapView.jsx               # Public Leaflet resilience map
 │       │   ├── ProcurementView.jsx       # Order plan + district filter + CSV
 │       │   ├── RecommendationsView.jsx   # Expiry-aware matches + EN/HI AI reasons
@@ -294,9 +295,12 @@ Health_stack/
 │   ├── transfer_workflow_migration.sql
 │   ├── transfer_collaboration_migration.sql
 │   ├── admin_scope_migration.sql
+│   ├── delivery_worker_migration.sql
 │   └── load_data.py
 ├── docs/
-│   └── phc-transfer-workflow-plan.md
+│   ├── n8n-dispatch-workflow.json        # Ready-to-import safe n8n dispatch workflow
+│   ├── phc-transfer-workflow-plan.md
+│   └── production-readiness.md
 ├── DEMO_CREDENTIALS.md                   # Synthetic demo logins for judges
 ├── render.yaml                           # Render Blueprint for backend API
 └── README.md
@@ -330,6 +334,7 @@ node runSql.cjs ..\db\lead_time_migration.sql
 node runSql.cjs ..\db\transfer_workflow_migration.sql
 node runSql.cjs ..\db\transfer_collaboration_migration.sql
 node runSql.cjs ..\db\admin_scope_migration.sql
+node runSql.cjs ..\db\delivery_worker_migration.sql
 Set-Location ..
 
 # 2. Load synthetic data (set DATABASE_URL in db/.env)
@@ -366,6 +371,7 @@ cd frontend; npm install; npm run dev                        # http://localhost:
 | Backend | `N8N_WEBHOOK_URL` | Optional n8n webhook receiving delivery dispatch events |
 | Backend | `N8N_WEBHOOK_SECRET` | Bearer secret sent to n8n |
 | Backend | `N8N_CALLBACK_SECRET` | Bearer secret required on `/api/integrations/n8n/delivery-status` |
+| Backend | `ALLOWED_NOTIFY_PHONES` | Optional comma-separated E.164 allowlist; non-matching numbers queue in safe `log_only` mode without phone PII |
 | Backend script (`setDemoPasswords.js`) | `ALLOW_DEMO_PASSWORDS` | Must be `"true"` if running against `NODE_ENV=production` |
 | AI service (`ai/.env`) | `GROQ_API_KEY` | Optional GroqCloud API key (fallback works without it) |
 | AI service | `GROQ_MODEL` | Model name (default `openai/gpt-oss-120b`) |
@@ -458,11 +464,13 @@ POST /api/admin/outbox/:outboxId/retry     # Re-queue failed notification (audit
 POST /api/integrations/n8n/delivery-status # Bearer N8N_CALLBACK_SECRET; updates notification status & clears phone PII
 ```
 
-### WhatsApp Delivery Notifications (n8n)
-The backend queues a notification in `integration_outbox` **only after** an approved transfer has a confirmed delivery assignment. Configure `N8N_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET`, and `N8N_CALLBACK_SECRET` in the backend deployment. The n8n workflow should:
-1. Validate `Authorization: Bearer <N8N_WEBHOOK_SECRET>`.
-2. Deduplicate using the `Idempotency-Key` header.
-3. Send the WhatsApp message using credentials stored in n8n (no patient data).
+### WhatsApp / SMS & n8n Dispatch Notifications
+For safety on public demos, the post-approval popup offers **Open in WhatsApp ↗** (`wa.me`), **Open in SMS** (`sms:`), and **Copy Message** directly from the **user's own device** — preventing strangers from sending spam from an operator's account.
+
+In parallel, saving an assignment queues `transfer.delivery.dispatch_requested` in `integration_outbox` for automated n8n orchestration. Import [`docs/n8n-dispatch-workflow.json`](./docs/n8n-dispatch-workflow.json) into n8n and configure `N8N_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET`, `N8N_CALLBACK_SECRET`, and (recommended) `ALLOWED_NOTIFY_PHONES` on Render:
+1. Validate `Authorization: Bearer <N8N_WEBHOOK_SECRET>` (single space after `Bearer`).
+2. Respond `200` `{ "accepted": true }` immediately (and deduplicate using `Idempotency-Key` if desired).
+3. Send an alert **only** when `notification_mode === "notify"` (via Email, Telegram, or Meta WhatsApp Cloud API test mode).
 4. POST `{ "transfer_id": 123, "notification_status": "sent", "provider_message_id": "..." }` (or `"failed"`) to `/api/integrations/n8n/delivery-status` with `Authorization: Bearer <N8N_CALLBACK_SECRET>`.
 
 ---
@@ -470,7 +478,7 @@ The backend queues a notification in `integration_outbox` **only after** an appr
 ## Testing
 
 ```powershell
-$env:NODE_ENV="test"; node --test backend/test/*.test.js   # 19 unit & integration tests
+$env:NODE_ENV="test"; node --test backend/test/*.test.js   # 20 unit & integration tests
 npm --prefix frontend run build                           # Code-split production Vite build check
 ```
 
@@ -484,7 +492,7 @@ npm --prefix frontend run build                           # Code-split productio
 
 ## Roadmap / Future Work
 
-- Live n8n + WhatsApp Business Cloud API workflow import template
+- Production Meta WhatsApp Business template approval & Telegram/SMS provider connectors on top of the included n8n workflow template
 - Admin user & PHC account management (activate/deactivate accounts, password resets, last-login audit)
 - Real federated learning deployment (e.g., Flower) across live PHC nodes with differential privacy
 - Emergency-mode simulation for sudden outbreak demand spikes
